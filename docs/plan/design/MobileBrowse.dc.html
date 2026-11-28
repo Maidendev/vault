@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maiden Vault phone — project files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:hsl(258 90% 78%)}a:hover{color:hsl(258 100% 88%)}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: hsl(217 19% 9%); color: hsl(240 5% 90%); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; display: flex; flex-direction: column; overflow: hidden">
+  <div style="position: relative; height: 168px; flex: none; background: linear-gradient(180deg,#1d2b45 0%,#3e5a7a 45%,#c48a52 62%,#2a2018 100%)">
+    <div style="position: absolute; inset: 0; background: linear-gradient(180deg, hsl(217 19% 9% / 0) 30%, hsl(217 19% 9% / .95) 100%)"></div>
+    <div style="position: absolute; top: 16px; left: 16px; right: 16px; display: flex; align-items: center; gap: 8px">
+      <button aria-label="All projects" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: hsl(0 0% 0% / .45); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></button>
+      <img src="/_blob/e03cec0a9927b34ce3b964e0b99850f7" alt="Maiden" style="width: 30px; height: 30px; margin-left: auto">
+    </div>
+    <div style="position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700">Harbor Lights</h1>
+      <div style="font-size: 13px; color: hsl(220 9% 78%)">Feature · 1.3k files · synced 2m ago</div>
+    </div>
+  </div>
+
+  <div style="padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 10px; flex: none">
+    <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; background: hsl(220 14% 15%)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input type="search" aria-label="Search this project" placeholder="Search this project" style="background: transparent; border: 0; outline: none; color: hsl(240 5% 90%); width: 100%; font: inherit">
+    </label>
+    <div role="tablist" aria-label="View" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: hsl(220 14% 13%)">
+      <button role="tab" style="height: 36px; border: 0; border-radius: 9px; background: hsl(258 42% 25%); color: hsl(258 100% 93%); font-weight: 600; cursor: pointer">Files</button>
+      <button role="tab" style="height: 36px; border: 0; border-radius: 9px; background: transparent; color: hsl(220 9% 70%); cursor: pointer">Notes · 12</button>
+      <button role="tab" style="height: 36px; border: 0; border-radius: 9px; background: transparent; color: hsl(220 9% 70%); cursor: pointer">QC · 2</button>
+    </div>
+    <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: hsl(220 9% 66%)">02_Dailies <span aria-hidden="true">›</span> <span style="color: hsl(240 5% 90%); font-weight: 600">Day 03</span><span style="margin-left: auto">Sort: Name</span></div>
+  </div>
+
+  <div style="flex: 1 1 auto; overflow: hidden; display: flex; flex-direction: column">
+    <sc-for list="{{ files }}" as="f" hint-placeholder-count="7">
+      <a href="MobilePlayer.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 9px 16px; text-decoration: none; color: inherit; border-bottom: 1px solid hsl(217 24% 14%)">
+        <span style="position: relative; width: 84px; height: 47px; border-radius: 6px; background: {{ f.bg }}; flex: none">
+          <span style="position: absolute; right: 4px; bottom: 3px; font-family: 'SF Mono', Monaco, monospace; font-size: 9px; padding: 1px 4px; border-radius: 3px; background: hsl(0 0% 0% / .6); color: #fff">{{ f.dur }}</span>
+        </span>
+        <span style="display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto">
+          <span style="font-family: 'SF Mono', Monaco, monospace; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ f.name }}</span>
+          <span style="font-size: 12px; color: hsl(220 9% 66%)">{{ f.meta }}</span>
+        </span>
+        <span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none">
+          <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; {{ f.qcStyle }}">{{ f.qc }}</span>
+          <span style="font-size: 11px; color: hsl(43 96% 62%)">{{ f.notes }}</span>
+        </span>
+      </a>
+    </sc-for>
+  </div>
+
+  <nav aria-label="App" style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 8px 22px; background: hsl(217 30% 11%); border-top: 1px solid hsl(217 24% 16%)">
+    <button style="height: 52px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: hsl(258 90% 80%); cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>Projects</button>
+    <button style="height: 52px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: hsl(220 9% 66%); cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"></path></svg>Review</button>
+    <button style="height: 52px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: hsl(220 9% 66%); cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Offline</button>
+    <button style="height: 52px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: hsl(220 9% 66%); cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0116 0"></path></svg>Account</button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pass = 'background: hsl(160 84% 20%); color: hsl(160 80% 80%)';
+    const warn = 'background: hsl(43 80% 24%); color: hsl(43 100% 82%)';
+    const fail = 'background: hsl(0 65% 30%); color: hsl(0 100% 88%)';
+    const none = 'background: hsl(220 14% 22%); color: hsl(220 9% 80%)';
+    return {
+      files: [
+        { name: 'A003_C012_0412XY.mov', meta: 'ProRes 4444 XQ · 4K · ★★★★', dur: '02:14', qc: 'Pass', qcStyle: pass, notes: '3 notes', bg: 'linear-gradient(180deg,#1d2b45 0%,#3e5a7a 45%,#c48a52 62%,#2a2018 100%)' },
+        { name: 'A003_C013_0412KB.mov', meta: 'ProRes 4444 XQ · 4K · ★★★', dur: '01:02', qc: 'Warn', qcStyle: warn, notes: '1 note', bg: 'linear-gradient(160deg,#0f1a2a 0%,#24405e 50%,#e0a36a 72%,#1a1410 100%)' },
+        { name: 'B002_C004_0412RT.mxf', meta: 'DNxHR HQX · UHD · ★★', dur: '00:48', qc: 'Pass', qcStyle: pass, notes: '', bg: 'linear-gradient(180deg,#2c3a2e 0%,#5d7356 50%,#1c241c 100%)' },
+        { name: 'HL_Trailer_v07_IMF', meta: 'IMF package · 41 GB', dur: '02:30', qc: 'Fail', qcStyle: fail, notes: '4 notes', bg: 'linear-gradient(135deg,#1e1b3a,#2d2560)' },
+        { name: 'A004_C001_0412MN.mov', meta: 'ProRes 422 HQ · UHD · ★★★★★', dur: '00:36', qc: '—', qcStyle: none, notes: '', bg: 'linear-gradient(180deg,#0e1420 0%,#1f3550 60%,#0b0f18 100%)' },
+        { name: 'HL_Mix_5.1_v3.wav', meta: 'WAV · 6 ch · −24.1 LKFS', dur: '02:30', qc: 'Pass', qcStyle: pass, notes: '2 notes', bg: '#151a25' },
+        { name: 'HL_Poster_Key_v2.tif', meta: 'TIFF · 5400 × 8000', dur: 'still', qc: '—', qcStyle: none, notes: '1 note', bg: 'linear-gradient(200deg,#3a1f3d 0%,#8a4b6a 50%,#f0b27a 100%)' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

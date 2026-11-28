@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maiden Vault — Review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:hsl(217 19% 9%)}
+a{color:hsl(258 90% 78%)}a:hover{color:hsl(258 100% 88%)}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="min-height: 900px; background: hsl(217 19% 9%); color: hsl(240 5% 90%); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 10px 16px; background: hsl(217 30% 11%); border-bottom: 1px solid hsl(217 24% 16%)">
+    <a href="Main.dc.html" aria-label="Back to the browser" style="display: flex; align-items: center; gap: 10px; text-decoration: none">
+      <img src="/_blob/e03cec0a9927b34ce3b964e0b99850f7" alt="" style="width: 28px; height: 28px; display: block">
+      <span style="color: hsl(220 9% 66%); font-size: 13px">Harbor Lights</span>
+    </a>
+    <span aria-hidden="true" style="color: hsl(220 9% 50%)">/</span>
+    <span style="font-family: 'SF Mono', Monaco, monospace; font-size: 13px; font-weight: 600">HL_Trailer_v07</span>
+    <span style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); font-size: 12px">v07 <span style="color: hsl(220 9% 66%)">of 7</span> <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
+    <span style="font-size: 12px; color: hsl(220 9% 66%)">Compare with v06</span>
+    <div style="margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: hsl(43 80% 22%); color: hsl(43 100% 82%); font-size: 12px; font-weight: 600"><span style="width: 7px; height: 7px; border-radius: 50%; background: hsl(43 96% 60%)"></span>Changes requested</span>
+      <div aria-label="Reviewers" style="display: flex">
+        <span style="width: 28px; height: 28px; border-radius: 50%; background: hsl(258 60% 40%); border: 2px solid hsl(217 30% 11%); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">JR</span>
+        <span style="width: 28px; height: 28px; margin-left: -8px; border-radius: 50%; background: hsl(200 60% 35%); border: 2px solid hsl(217 30% 11%); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">MK</span>
+        <span style="width: 28px; height: 28px; margin-left: -8px; border-radius: 50%; background: hsl(160 50% 28%); border: 2px solid hsl(217 30% 11%); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">AL</span>
+      </div>
+      <button style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer">Share review link</button>
+      <button style="height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid hsl(160 70% 30%); background: hsl(160 84% 26%); color: hsl(160 80% 94%); cursor: pointer; font-weight: 600">Approve</button>
+    </div>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1 1 auto">
+    <main style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px">
+      <div style="position: relative; width: 100%; aspect-ratio: 2.39 / 1; border-radius: 8px; overflow: hidden; background: linear-gradient(180deg,#141d30 0%,#2c4363 40%,#b9804d 58%,#3a2a1e 70%,#15100c 100%)">
+        <div style="position: absolute; top: 10px; left: 12px; font-family: 'SF Mono', Monaco, monospace; font-size: 13px; color: #fff; background: hsl(0 0% 0% / .55); padding: 3px 8px; border-radius: 4px">{{ tc }}</div>
+        <div style="position: absolute; top: 10px; right: 12px; display: flex; gap: 6px">
+          <span style="font-size: 11px; color: #fff; background: hsl(0 0% 0% / .55); padding: 3px 8px; border-radius: 4px">Dolby Vision · P3-D65 PQ</span>
+          <span style="font-size: 11px; color: #fff; background: hsl(0 0% 0% / .55); padding: 3px 8px; border-radius: 4px">23.976</span>
+        </div>
+        <sc-if value="{{ showDrawing }}" hint-placeholder-val="{{ true }}">
+          <div style="position: absolute; left: {{ drawLeft }}%; top: 30%; width: 18%; height: 42%; border: 3px solid hsl(43 96% 60%); border-radius: 50%"></div>
+          <div style="position: absolute; left: {{ labelLeft }}%; top: 24%; font-size: 12px; font-weight: 600; color: hsl(43 100% 85%); background: hsl(0 0% 0% / .65); padding: 3px 8px; border-radius: 4px">{{ drawLabel }}</div>
+        </sc-if>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+        <div style="display: flex; gap: 6px">
+          <button aria-label="Previous frame" style="width: 36px; height: 32px; border: 0; border-radius: 6px; background: hsl(220 14% 18%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+          <button aria-label="Play" style="width: 46px; height: 32px; border: 0; border-radius: 8px; background: hsl(258 90% 58%); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"></path></svg></button>
+          <button aria-label="Next frame" style="width: 36px; height: 32px; border: 0; border-radius: 6px; background: hsl(220 14% 18%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+        </div>
+        <span style="font-family: 'SF Mono', Monaco, monospace; font-size: 13px">{{ tc }} <span style="color: hsl(220 9% 66%)">/ 01:02:30:00</span></span>
+        <div style="margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap">
+          <span style="height: 28px; padding: 0 10px; border-radius: 6px; background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); display: flex; align-items: center; font-size: 12px">Full res</span>
+          <span style="height: 28px; padding: 0 10px; border-radius: 6px; background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); display: flex; align-items: center; font-size: 12px">Safe areas</span>
+          <span style="height: 28px; padding: 0 10px; border-radius: 6px; background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); display: flex; align-items: center; font-size: 12px">Captions: EN SDH</span>
+          <span style="height: 28px; padding: 0 10px; border-radius: 6px; background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); display: flex; align-items: center; font-size: 12px">Open in MaidenPlayer</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 8px; background: hsl(217 30% 11%); border: 1px solid hsl(217 24% 16%)">
+        <div style="display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 8px; font-size: 11px; color: hsl(220 9% 66%)">
+          <span>Notes</span>
+          <div style="position: relative; height: 18px; border-radius: 4px; background: hsl(220 14% 15%)">
+            <span style="position: absolute; top: -3px; left: {{ playPos }}%; width: 2px; height: 24px; background: #fff"></span><sc-for list="{{ comments }}" as="c" hint-placeholder-count="5"><span style="position: absolute; top: 3px; left: {{ c.pos }}%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; {{ c.dot }}"></span></sc-for>
+          </div>
+          <span>Maiden QC</span>
+          <div style="position: relative; height: 18px; border-radius: 4px; background: hsl(220 14% 15%)">
+            <sc-for list="{{ qc }}" as="q" hint-placeholder-count="4"><span style="position: absolute; top: 3px; left: {{ q.pos }}%; width: {{ q.w }}%; min-width: 4px; height: 12px; border-radius: 2px; background: {{ q.color }}"></span></sc-for>
+          </div>
+          <span>Picture</span>
+          <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; height: 34px">
+            <span style="background: linear-gradient(180deg,#1d2b45,#c48a52)"></span><span style="background: linear-gradient(180deg,#24405e,#e0a36a)"></span><span style="background: linear-gradient(180deg,#2c3a2e,#1c241c)"></span><span style="background: linear-gradient(180deg,#383a44,#242630)"></span><span style="background: linear-gradient(180deg,#0e1420,#1f3550)"></span><span style="background: linear-gradient(180deg,#402a1f,#a2643c)"></span><span style="background: linear-gradient(180deg,#22303f,#4f6a80)"></span><span style="background: linear-gradient(180deg,#3a1f3d,#f0b27a)"></span><span style="background: linear-gradient(180deg,#141d30,#b9804d)"></span><span style="background: linear-gradient(180deg,#2c3a2e,#5d7356)"></span><span style="background: linear-gradient(180deg,#0f1a2a,#24405e)"></span><span style="background: #050505"></span>
+          </div>
+          <span>Audio</span>
+          <div aria-hidden="true" style="display: flex; align-items: center; gap: 2px; height: 26px; overflow: hidden">
+            <sc-for list="{{ wave }}" as="w" hint-placeholder-count="80"><span style="flex: 1 1 0; min-width: 1px; border-radius: 1px; background: hsl(200 70% 55%); height: {{ w }}%"></span></sc-for>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside aria-label="Review panel" style="flex: 1 1 380px; max-width: 100%; background: hsl(217 30% 11%); border-left: 1px solid hsl(217 24% 16%); display: flex; flex-direction: column; box-sizing: border-box">
+      <div role="tablist" aria-label="Review" style="display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 1px solid hsl(217 24% 16%)">
+        <button role="tab" onClick="{{ tabNotes }}" style="padding: 9px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ notesTab }}">Notes (5)</button>
+        <button role="tab" onClick="{{ tabQc }}" style="padding: 9px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ qcTab }}">QC report</button>
+        <button role="tab" onClick="{{ tabVer }}" style="padding: 9px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ verTab }}">Versions</button>
+      </div>
+
+      <sc-if value="{{ showNotes }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px; flex: 1 1 auto">
+          <sc-for list="{{ comments }}" as="c" hint-placeholder-count="5">
+            <button onClick="{{ c.pick }}" style="text-align: left; display: flex; gap: 10px; padding: 10px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; {{ c.bg }}">
+              <span style="width: 28px; height: 28px; border-radius: 50%; background: {{ c.avatar }}; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex: none">{{ c.initials }}</span>
+              <span style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                <span style="font-size: 11px; color: hsl(220 9% 66%)"><span style="font-family: 'SF Mono', Monaco, monospace; color: hsl(43 96% 62%)">{{ c.tc }}</span> · {{ c.who }} · {{ c.when }}</span>
+                <span style="font-size: 13px; line-height: 1.4">{{ c.text }}</span>
+                <span style="font-size: 11px; color: hsl(220 9% 66%)">{{ c.meta }}</span>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="padding: 12px 14px; border-top: 1px solid hsl(217 24% 16%); display: flex; flex-direction: column; gap: 8px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: hsl(220 9% 66%)">Note at {{ tc }}
+            <textarea rows="3" placeholder="Type a note, @ to mention someone" style="background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); border-radius: 8px; color: hsl(240 5% 90%); padding: 10px; font: inherit; font-size: 13px; resize: none"></textarea>
+          </label>
+          <div style="display: flex; align-items: center; gap: 6px">
+            <button aria-label="Draw on frame" style="width: 32px; height: 30px; border-radius: 6px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg></button>
+            <button aria-label="Mark a range" style="width: 32px; height: 30px; border-radius: 6px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4v16M20 4v16M4 12h16"></path></svg></button>
+            <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: hsl(220 9% 75%); margin-left: 6px"><input type="checkbox" style="accent-color: hsl(258 90% 66%)">Internal only</label>
+            <button style="margin-left: auto; height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid hsl(258 80% 52%); background: hsl(258 90% 58%); color: #fff; cursor: pointer; font-weight: 600">Post</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ showQc }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 14px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 8px; background: hsl(0 50% 16%); border: 1px solid hsl(0 50% 28%)">
+            <span style="font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px; background: hsl(0 65% 30%); color: hsl(0 100% 88%)">QC Fail</span>
+            <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Report v4 · IMF · streamer spec</span><span style="font-size: 11px; color: hsl(0 60% 85%)">1 error · 3 warnings · scanned in Maiden QC</span></span>
+          </div>
+          <sc-for list="{{ qc }}" as="q" hint-placeholder-count="4">
+            <button onClick="{{ q.pick }}" style="text-align: left; display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 8px; border: 1px solid hsl(217 24% 16%); background: hsl(220 14% 13%); cursor: pointer">
+              <span style="width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: {{ q.color }}; flex: none"></span>
+              <span style="display: flex; flex-direction: column; gap: 3px">
+                <span style="font-size: 11px; color: hsl(220 9% 66%)"><span style="font-family: 'SF Mono', Monaco, monospace">{{ q.tc }}</span> · {{ q.sev }}</span>
+                <span>{{ q.text }}</span>
+              </span>
+            </button>
+          </sc-for>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer">Open full report</button>
+            <button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer">Send to Maiden QC</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ showVer }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 14px; display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{ versions }}" as="v" hint-placeholder-count="4">
+            <div style="display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; {{ v.bg }}">
+              <span style="width: 64px; height: 27px; border-radius: 4px; background: {{ v.thumb }}; flex: none"></span>
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                <span style="font-family: 'SF Mono', Monaco, monospace; font-size: 12px">{{ v.name }}</span>
+                <span style="font-size: 11px; color: hsl(220 9% 66%)">{{ v.meta }}</span>
+              </span>
+              <span style="margin-left: auto; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; {{ v.statusStyle }}">{{ v.status }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 1, tab: 'notes' };
+  }
+  renderVals() {
+    const raw = [
+      { tc: '01:00:08:12', pos: 5.6, initials: 'JR', avatar: 'hsl(258 60% 40%)', who: 'Director', when: '3h', text: 'Title card holds two frames too long.', meta: 'Resolved · 1 reply', resolved: true, draw: 40, label: '' },
+      { tc: '01:00:41:03', pos: 27.3, initials: 'MK', avatar: 'hsl(200 60% 35%)', who: 'Editor', when: '2h', text: 'Boat wake is clipping in the highlights. Pull back the trim here.', meta: 'Drawing on frame · 2 replies', resolved: false, draw: 46, label: 'Highlights clip' },
+      { tc: '01:01:05:20', pos: 43.8, initials: 'AL', avatar: 'hsl(160 50% 28%)', who: 'Colourist', when: '1h', text: 'Shot A003_C013 is the wrong grade version — relink to v3.', meta: 'Open', resolved: false, draw: 20, label: 'Wrong grade' },
+      { tc: '01:01:52:00', pos: 74.7, initials: 'JR', avatar: 'hsl(258 60% 40%)', who: 'Director', when: '40m', text: 'Music swell should land on the cut.', meta: 'Open', resolved: false, draw: -1, label: '' },
+      { tc: '01:02:20:16', pos: 93.6, initials: 'MK', avatar: 'hsl(200 60% 35%)', who: 'Editor', when: '12m', text: 'End card: legal line missing.', meta: 'Open', resolved: false, draw: 60, label: 'Legal line' }
+    ];
+    const sel = this.state.sel;
+    const comments = raw.map((c, i) => ({
+      ...c,
+      pick: () => this.setState({ sel: i }),
+      bg: i === sel ? 'background: hsl(258 42% 18%); border-color: hsl(258 60% 40%)' : 'background: transparent',
+      dot: c.resolved ? 'background: hsl(220 9% 45%)' : (i === sel ? 'background: hsl(43 96% 62%); box-shadow: 0 0 0 3px hsl(43 96% 62% / .35)' : 'background: hsl(43 96% 56%)')
+    }));
+    const qcRaw = [
+      { tc: '01:00:30:00', pos: 20, w: 3, sev: 'Error', color: 'hsl(0 80% 62%)', text: 'Dolby Vision metadata: no trim for the 100-nit target on this shot.', seek: 1 },
+      { tc: '01:00:33:04', pos: 22, w: 1, sev: 'Warning', color: 'hsl(43 96% 56%)', text: 'Highlights clipping on 6 frames.', seek: 1 },
+      { tc: '01:01:31:10', pos: 61, w: 2, sev: 'Warning', color: 'hsl(43 96% 56%)', text: 'Caption reading speed above the spec limit (3 events).', seek: 2 },
+      { tc: '01:02:12:00', pos: 88, w: 4, sev: 'Warning', color: 'hsl(43 96% 56%)', text: 'Loudness short-term peak above the delivery spec.', seek: 4 }
+    ];
+    const qc = qcRaw.map((q) => ({ ...q, pick: () => this.setState({ sel: q.seek, tab: 'notes' }) }));
+    const versions = [
+      { name: 'HL_Trailer_v07', meta: 'Today · 41 GB · IMF', status: 'In review', statusStyle: 'background: hsl(43 80% 22%); color: hsl(43 100% 82%)', thumb: 'linear-gradient(180deg,#141d30,#b9804d)', bg: 'background: hsl(258 42% 18%)' },
+      { name: 'HL_Trailer_v06', meta: '24 Nov · 40 GB · IMF', status: 'Changes', statusStyle: 'background: hsl(0 65% 26%); color: hsl(0 100% 88%)', thumb: 'linear-gradient(180deg,#24405e,#e0a36a)', bg: '' },
+      { name: 'HL_Trailer_v05', meta: '21 Nov · 39 GB · ProRes 4444', status: 'Changes', statusStyle: 'background: hsl(0 65% 26%); color: hsl(0 100% 88%)', thumb: 'linear-gradient(180deg,#2c3a2e,#5d7356)', bg: '' },
+      { name: 'HL_Trailer_v04', meta: '18 Nov · 22 GB · ProRes 422 HQ', status: 'Superseded', statusStyle: 'background: hsl(220 14% 22%); color: hsl(220 9% 80%)', thumb: 'linear-gradient(180deg,#383a44,#242630)', bg: '' }
+    ];
+    const cur = raw[sel];
+    const tab = this.state.tab;
+    const tOn = 'color: hsl(240 5% 95%); box-shadow: inset 0 -2px 0 hsl(258 90% 66%)';
+    const tOff = 'color: hsl(220 9% 66%)';
+    const wave = [];
+    for (let i = 0; i < 80; i++) wave.push(Math.round(25 + 65 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23))));
+    return {
+      comments, qc, versions, wave,
+      tc: cur.tc,
+      playPos: cur.pos,
+      showDrawing: cur.draw >= 0 && cur.label !== '',
+      drawLeft: cur.draw,
+      labelLeft: cur.draw,
+      drawLabel: cur.label,
+      showNotes: tab === 'notes', showQc: tab === 'qc', showVer: tab === 'ver',
+      notesTab: tab === 'notes' ? tOn : tOff, qcTab: tab === 'qc' ? tOn : tOff, verTab: tab === 'ver' ? tOn : tOff,
+      tabNotes: () => this.setState({ tab: 'notes' }),
+      tabQc: () => this.setState({ tab: 'qc' }),
+      tabVer: () => this.setState({ tab: 'ver' })
+    };
+  }
+}
+</script>
+</body>
+</html>
