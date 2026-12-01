@@ -19,8 +19,12 @@ React components shared by the desktop app and the website. **Components only ta
 - **Real:** drives in the sidebar with free space and usage bar; opening a drive; the grid
   (name, kind, size); double-click or Enter to open a folder; breadcrumb; back and forward;
   the inspector's Info for the selected item; "Load more" past 500 items.
+- **Also real:** Favorites (right-click a folder → Pin to Favorites; right-click a favorite
+  → Remove), kept by the `FavoritesStore` the app is given; and resizable side panels (drag
+  an inner edge, or focus it and use the arrow keys; double-click resets; widths are
+  remembered in browser storage). See `shell/ContextMenu.tsx` and `shell/ResizeHandle.tsx`.
 - **Placeholder (disabled):** search, Batch rename, Review, Open in MaidenPlayer, the Notes
-  and QC tabs, Favorites, Maiden Cloud, Collections. Thumbnails are kind icons.
+  and QC tabs, Maiden Cloud, Collections. Thumbnails are kind icons.
 
 ## Using it in an app
 

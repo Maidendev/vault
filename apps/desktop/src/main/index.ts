@@ -1,6 +1,7 @@
 import { IPC_CHANNELS } from "@maiden-vault/core";
 import { BrowserWindow, app } from "electron";
 import path from "node:path";
+import { FavoritesFileStore } from "./favorites";
 import { registerIpc } from "./ipc";
 import {
   denyAllPermissions,
@@ -23,6 +24,9 @@ app.setName("Maiden Vault");
 registerSchemes();
 
 const devUrl = resolveDevUrl();
+// The self-check keeps its own data folder, so it never touches real favorites.
+const smokeOut = smokeOutDir();
+if (smokeOut) app.setPath("userData", path.join(smokeOut, "userData"));
 const preloadPath = path.join(__dirname, "../preload/index.cjs");
 const rendererDir = path.join(__dirname, "../renderer");
 
@@ -33,7 +37,6 @@ function openMainWindow(): void {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
-  const smokeOut = smokeOutDir();
   if (smokeOut) runSmoke(mainWindow, smokeOut);
 }
 
@@ -58,7 +61,8 @@ if (!app.requestSingleInstanceLock()) {
     denyAllPermissions();
 
     const volumes = createVolumeService();
-    registerIpc({ volumes, isAppUrl: (url) => isAppUrl(url, devUrl) });
+    const favorites = new FavoritesFileStore(path.join(app.getPath("userData"), "favorites.json"));
+    registerIpc({ volumes, favorites, isAppUrl: (url) => isAppUrl(url, devUrl) });
     volumes.onChange(() => {
       for (const win of BrowserWindow.getAllWindows()) {
         win.webContents.send(IPC_CHANNELS.volumesChanged);

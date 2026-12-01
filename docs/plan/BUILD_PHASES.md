@@ -186,3 +186,16 @@ Update this list at the end of every session.
     table's majors only (`lucide-react` 1.85.0 is a guess). Electron 41 matches Maiden but
     is outside Electron's supported window (latest is 45); move both apps up together.
     Installers and signing (electron-builder) aren't set up.
+- 2026-12-01 — After first use on the workstation, three changes (same branch):
+  - **Fixed: cloud-synced folders were missing.** A Dropbox folder at the top of a drive
+    didn't list. Windows marks Dropbox and OneDrive folders as "reparse points" and Node
+    reports every reparse point as a link, which the lister skips. It now checks with
+    `lstat` and only leaves out real symlinks and junctions.
+  - **Favorites (Phase 1 "pin any folder") built:** right-click a folder → Pin to Favorites;
+    it shows in the sidebar; right-click a favorite → Remove. Kept in `favorites.json` in
+    the app's data folder on desktop and in browser storage on the web; a favorite on a
+    drive that isn't connected shows as offline.
+  - **Resizable panels:** drag the inner edge of the left or right panel (or focus it and
+    use the arrow keys; double-click resets). Widths are remembered.
+  - Checked by `npm run smoke:desktop`, which now right-clicks, pins, reads the saved file
+    and drags a panel edge with real mouse events. 8 test files pass.

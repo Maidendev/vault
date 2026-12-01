@@ -3,6 +3,7 @@
 
 export * from "./schemas";
 export * from "./source";
+export * from "./favorites";
 export * from "./paths";
 export * from "./kinds";
 export * from "./format";

@@ -111,8 +111,19 @@ export async function listDirectory(
     const name = dirent.name;
     if (isJunkName(name)) continue;
     if (!opts.showHidden && isHiddenName(name)) continue;
-    const isFolder = dirent.isDirectory();
-    if (!isSafeSegment(name) || dirent.isSymbolicLink() || (!isFolder && !dirent.isFile())) {
+    let isFolder = dirent.isDirectory();
+    let isFile = dirent.isFile();
+    if (dirent.isSymbolicLink()) {
+      // Windows calls every "reparse point" a link here, and cloud-synced
+      // folders (Dropbox, OneDrive) are reparse points although they are
+      // ordinary folders. lstat tells them apart from real links and junctions,
+      // which stay out so a listing never wanders off its volume.
+      const real = await fs.lstat(path.join(absDir, name)).catch(() => null);
+      const isLink = real === null || real.isSymbolicLink();
+      isFolder = !isLink && real.isDirectory();
+      isFile = !isLink && real.isFile();
+    }
+    if (!isSafeSegment(name) || (!isFolder && !isFile)) {
       skipped += 1;
       continue;
     }

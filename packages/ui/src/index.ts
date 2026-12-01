@@ -11,3 +11,6 @@ export { Breadcrumb } from "./browse/Breadcrumb";
 export { EntryGrid } from "./browse/EntryGrid";
 export { useBrowser, type BrowserLocation } from "./browse/useBrowser";
 export { MockSource } from "./mock/MockSource";
+export { BrowserFavorites } from "./BrowserFavorites";
+export { ContextMenu, type MenuItem, type MenuState } from "./shell/ContextMenu";
+export { ResizeHandle, usePanelWidth, type PanelSize } from "./shell/ResizeHandle";

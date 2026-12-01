@@ -1,14 +1,18 @@
 import {
   IPC_CHANNELS,
   SourceError,
+  getFavoritesResponseSchema,
   listRequestSchema,
   listResponseSchema,
   listVolumesResponseSchema,
+  setFavoritesRequestSchema,
+  setFavoritesResponseSchema,
   type IpcResult,
   type SourceErrorCode,
 } from "@maiden-vault/core";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { z } from "zod";
+import type { FavoritesFileStore } from "./favorites";
 import { listDirectory, resolveInVolume } from "./fs/list";
 import type { VolumeService } from "./volumes";
 
@@ -24,11 +28,12 @@ function fail(code: SourceErrorCode, message: string): IpcResult<never> {
 
 interface IpcDeps {
   volumes: VolumeService;
+  favorites: FavoritesFileStore;
   /** Is this URL the app's own page? */
   isAppUrl: (url: string) => boolean;
 }
 
-export function registerIpc({ volumes, isAppUrl }: IpcDeps): void {
+export function registerIpc({ volumes, favorites, isAppUrl }: IpcDeps): void {
   /** Only the app's own top-level page may call in. */
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const frame = event.senderFrame;
@@ -69,4 +74,16 @@ export function registerIpc({ volumes, isAppUrl }: IpcDeps): void {
     if (!volume) throw new SourceError("offline", "This drive is no longer connected");
     return listDirectory(resolveInVolume(volume.mountPath, dir.path), dir, opts);
   });
+
+  handle(IPC_CHANNELS.getFavorites, null, getFavoritesResponseSchema, () => favorites.load());
+
+  handle(
+    IPC_CHANNELS.setFavorites,
+    setFavoritesRequestSchema,
+    setFavoritesResponseSchema,
+    async (list) => {
+      await favorites.save(list);
+      return true;
+    },
+  );
 }

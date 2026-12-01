@@ -20,6 +20,11 @@ export default {
         track: hsl("track"),
         bar: hsl("bar"),
         cloud: hsl("cloud"),
+        popover: {
+          DEFAULT: hsl("popover"),
+          foreground: hsl("popover-foreground"),
+          border: hsl("popover-border"),
+        },
         card: {
           DEFAULT: hsl("card"),
           foreground: hsl("card-foreground"),

@@ -7,6 +7,7 @@ interface EntryCardProps {
   selected: boolean;
   onSelect: () => void;
   onOpen: () => void;
+  onMenu: (x: number, y: number) => void;
 }
 
 /** The tag in the corner of a card: the extension for now, the codec once files are probed. */
@@ -17,7 +18,7 @@ function tagFor(entry: Entry): string | null {
   return ext ? ext.slice(1).toUpperCase() : null;
 }
 
-function EntryCard({ entry, selected, onSelect, onOpen }: EntryCardProps) {
+function EntryCard({ entry, selected, onSelect, onOpen, onMenu }: EntryCardProps) {
   const isFolder = entry.kind === "folder";
   const tag = tagFor(entry);
   return (
@@ -25,6 +26,12 @@ function EntryCard({ entry, selected, onSelect, onOpen }: EntryCardProps) {
       type="button"
       onClick={onSelect}
       onDoubleClick={onOpen}
+      onContextMenu={(event) => {
+        // Only folders have a menu so far; files keep the default (nothing).
+        if (!isFolder) return;
+        event.preventDefault();
+        onMenu(event.clientX, event.clientY);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -69,10 +76,12 @@ interface EntryGridProps {
   onSelect: (entry: Entry) => void;
   /** Double-click or Enter. */
   onOpen: (entry: Entry) => void;
+  /** Right-click (or the keyboard's menu key) on a folder. */
+  onMenu: (entry: Entry, x: number, y: number) => void;
 }
 
 /** Cards for a folder's items. Not virtualised yet: the browser pages at 500 items. */
-export function EntryGrid({ entries, selectedPath, onSelect, onOpen }: EntryGridProps) {
+export function EntryGrid({ entries, selectedPath, onSelect, onOpen, onMenu }: EntryGridProps) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-4 p-[18px]">
       {entries.map((entry) => (
@@ -82,6 +91,7 @@ export function EntryGrid({ entries, selectedPath, onSelect, onOpen }: EntryGrid
           selected={entry.ref.path === selectedPath}
           onSelect={() => onSelect(entry)}
           onOpen={() => onOpen(entry)}
+          onMenu={(x, y) => onMenu(entry, x, y)}
         />
       ))}
     </div>

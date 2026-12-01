@@ -2,6 +2,7 @@ import "@maiden-vault/ui/styles.css";
 import { VaultApp } from "@maiden-vault/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { LocalFavorites } from "./LocalFavorites";
 import { LocalSource } from "./LocalSource";
 
 const root = document.getElementById("root");
@@ -12,7 +13,7 @@ const bridge = window.vault;
 createRoot(root).render(
   <StrictMode>
     {bridge ? (
-      <VaultApp source={new LocalSource(bridge)} />
+      <VaultApp source={new LocalSource(bridge)} favorites={new LocalFavorites(bridge)} />
     ) : (
       <p className="p-10 text-muted-foreground" role="alert">
         Maiden Vault couldn't reach this computer's files. Close the app and open it again.

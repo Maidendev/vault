@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { entryRefSchema } from "./entry";
+import { favoritesSchema } from "./favorite";
 import { listOptionsSchema, listPageSchema } from "./listing";
 import { volumeSchema } from "./volume";
 
@@ -10,6 +11,8 @@ import { volumeSchema } from "./volume";
 export const IPC_CHANNELS = {
   listVolumes: "vault:listVolumes",
   list: "vault:list",
+  getFavorites: "vault:getFavorites",
+  setFavorites: "vault:setFavorites",
   /** Main → renderer, no payload: the set of volumes changed, ask again. */
   volumesChanged: "vault:volumesChanged",
 } as const;
@@ -45,3 +48,8 @@ export const listRequestSchema = z.object({ dir: entryRefSchema, opts: listOptio
 export type ListRequest = z.infer<typeof listRequestSchema>;
 
 export const listResponseSchema = listPageSchema;
+
+// Favorites (pinned folders) are app preferences, not part of a Source.
+export const getFavoritesResponseSchema = favoritesSchema;
+export const setFavoritesRequestSchema = favoritesSchema;
+export const setFavoritesResponseSchema = z.literal(true);

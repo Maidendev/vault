@@ -24,6 +24,7 @@ Installers (electron-builder, signing) aren't set up yet.
 | `src/main/ipc.ts` | One handler per Source method. Checks the caller is the app's own page, parses the request, parses the reply, returns errors as data. |
 | `src/main/volumes/` | Drives: `windows.ts` (PowerShell CIM queries), `posix.ts` (`systeminformation`), `parse.ts` (pure, tested), `service.ts` (cache + mount/eject watching). |
 | `src/main/fs/list.ts` | Paged folder listing: junk hidden, folders first, name / kind / size / dates. Read-only. |
+| `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
 | `src/main/smoke.ts` | The self-check behind `npm run smoke:desktop`. Never runs in a packaged app. |
 | `src/preload/index.ts` | Exposes `window.vault` (four members) through `contextBridge`. Sandboxed; bundled into one file. |
 | `src/renderer/` | Mounts the UI with `LocalSource`. |
@@ -56,6 +57,8 @@ Installers (electron-builder, signing) aren't set up yet.
 ## Known gaps in this slice
 
 - Symlinks and Windows junctions are left out of listings and counted as "couldn't be read".
+  Cloud-synced folders (Dropbox, OneDrive) are ordinary folders and are listed, although
+  Windows flags them the same way; `fs/list.ts` tells the two apart with `lstat`.
 - Windows hidden / system attributes aren't read; only a list of known OS junk is hidden.
 - No image-sequence or IMF/DCP detection, catalog, thumbnails or virtualised grid yet.
 - Eject isn't offered.

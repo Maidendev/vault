@@ -13,4 +13,5 @@ export * from "./rename";
 export * from "./organize";
 export * from "./journal";
 export * from "./playlist";
+export * from "./favorite";
 export * from "./ipc";

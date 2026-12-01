@@ -12,6 +12,15 @@ interface SmokeResult {
   title: string;
   /** Proof the renderer is boxed in. */
   isolation: { hasRequire: boolean; hasProcess: boolean; bridgeKeys: string[] };
+  /** What the right-click menu on a folder offered. */
+  menuItems: string[];
+  /** The Favorites section after pinning. */
+  favorites: string[];
+  /** favorites.json as written by the main process. */
+  favoritesOnDisk: string | null;
+  /** The locations panel's width before and after resizing. */
+  sidebarWidths: number[];
+  resizeHandles: number;
   volumes: string[];
   /** The same list a few seconds later, once drive kinds have settled. */
   volumesSettled: string[];
@@ -36,6 +45,11 @@ export function runSmoke(win: BrowserWindow, outDir: string): void {
     error: null,
     title: "",
     isolation: { hasRequire: true, hasProcess: true, bridgeKeys: [] },
+    menuItems: [],
+    favorites: [],
+    favoritesOnDisk: null,
+    sidebarWidths: [],
+    resizeHandles: 0,
     volumes: [],
     volumesSettled: [],
     openedVolume: null,
@@ -126,6 +140,76 @@ export function runSmoke(win: BrowserWindow, outDir: string): void {
         (text) => text === atRoot,
       );
     }
+
+    // Right-click a folder, pin it, and see it arrive in Favorites and on disk.
+    if (folder) {
+      await js(
+        `Array.from(document.querySelectorAll('[data-entry-kind="folder"]')).find((el) => el.dataset.entryName === ${JSON.stringify(folder.name)}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 420, clientY: 320 }))`,
+      );
+      result.menuItems = await until<string[]>(
+        "the right-click menu",
+        `Array.from(document.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent)`,
+        (items) => items.length > 0,
+      );
+      await js(
+        `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent === 'Pin to Favorites').click()`,
+      );
+      result.favorites = await until<string[]>(
+        "the pinned folder in Favorites",
+        `Array.from(document.querySelectorAll('[data-favorite-path]')).map((el) => el.textContent)`,
+        (list) => list.length > 0,
+      );
+      const file = path.join(app.getPath("userData"), "favorites.json");
+      for (let i = 0; i < 40 && result.favoritesOnDisk === null; i += 1) {
+        result.favoritesOnDisk = await fs.readFile(file, "utf8").catch(() => null);
+        if (result.favoritesOnDisk === null) await sleep(100);
+      }
+    }
+
+    // Widen the locations panel from the keyboard (the same code path as dragging).
+    const SIDEBAR_WIDTH = `Math.round(document.querySelector('aside[aria-label="Locations"]').getBoundingClientRect().width)`;
+    const before = await js<number>(SIDEBAR_WIDTH);
+    await js(
+      `(() => { const handle = document.querySelector('[role="separator"]'); for (let i = 0; i < 4; i += 1) handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`,
+    );
+    await sleep(200);
+    const afterKeys = await js<number>(SIDEBAR_WIDTH);
+
+    // Then drag the same edge 100 px to the right with real mouse events.
+    const grip = await js<{ x: number; y: number }>(
+      `(() => { const r = document.querySelector('[role="separator"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 200) }; })()`,
+    );
+    win.webContents.sendInputEvent({ type: "mouseMove", x: grip.x, y: grip.y });
+    win.webContents.sendInputEvent({
+      type: "mouseDown",
+      x: grip.x,
+      y: grip.y,
+      button: "left",
+      clickCount: 1,
+    });
+    for (let dx = 20; dx <= 100; dx += 20) {
+      win.webContents.sendInputEvent({
+        type: "mouseMove",
+        x: grip.x + dx,
+        y: grip.y,
+        button: "left",
+        modifiers: ["leftbuttondown"],
+      });
+      await sleep(30);
+    }
+    win.webContents.sendInputEvent({
+      type: "mouseUp",
+      x: grip.x + 100,
+      y: grip.y,
+      button: "left",
+      clickCount: 1,
+    });
+    await sleep(200);
+    result.sidebarWidths = [before, afterKeys, await js<number>(SIDEBAR_WIDTH)];
+    await shot("4-pinned-and-resized.png");
+    result.resizeHandles = await js<number>(
+      `document.querySelectorAll('[role="separator"]').length`,
+    );
 
     // On Windows, USB hard drives are told apart by a slower background query.
     // Give it a few seconds, then record the list as it ends up.

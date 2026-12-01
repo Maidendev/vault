@@ -1,9 +1,12 @@
 import {
   IPC_CHANNELS,
+  getFavoritesResponseSchema,
   ipcResultSchema,
   listRequestSchema,
   listResponseSchema,
   listVolumesResponseSchema,
+  setFavoritesRequestSchema,
+  setFavoritesResponseSchema,
   type IpcResult,
 } from "@maiden-vault/core";
 import { contextBridge, ipcRenderer } from "electron";
@@ -16,6 +19,8 @@ import type { VaultBridge } from "../shared/bridge";
 
 const volumesResult = ipcResultSchema(listVolumesResponseSchema);
 const listResult = ipcResultSchema(listResponseSchema);
+const getFavoritesResult = ipcResultSchema(getFavoritesResponseSchema);
+const setFavoritesResult = ipcResultSchema(setFavoritesResponseSchema);
 
 function parsed<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.infer<S> | IpcResult<never> {
   const result = schema.safeParse(raw);
@@ -38,6 +43,20 @@ const bridge: VaultBridge = {
       return { ok: false, error: { code: "invalid", message: "The request wasn't understood" } };
     }
     return parsed(listResult, await ipcRenderer.invoke(IPC_CHANNELS.list, checked.data));
+  },
+
+  getFavorites: async () =>
+    parsed(getFavoritesResult, await ipcRenderer.invoke(IPC_CHANNELS.getFavorites)),
+
+  setFavorites: async (favorites) => {
+    const checked = setFavoritesRequestSchema.safeParse(favorites);
+    if (!checked.success) {
+      return { ok: false, error: { code: "invalid", message: "The request wasn't understood" } };
+    }
+    return parsed(
+      setFavoritesResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.setFavorites, checked.data),
+    );
   },
 
   onVolumesChanged: (cb) => {

@@ -55,6 +55,14 @@ console.log(
 );
 console.log(`  opened folder:  ${result.openedFolder} → breadcrumb "${result.breadcrumbInFolder}"`);
 console.log(`  after Back:     "${result.breadcrumbAfterBack}"`);
+console.log(`  right-click:    [${result.menuItems.join(", ")}]`);
+console.log(`  favorites:      [${result.favorites.join(", ")}]`);
+console.log(
+  `  saved to disk:  ${result.favoritesOnDisk ? result.favoritesOnDisk.replace(/\s+/g, " ") : "no"}`,
+);
+console.log(
+  `  panel resize:   ${result.resizeHandles} handles, locations panel ${result.sidebarWidths.join(" px → ")} px (start → keyboard → mouse drag)`,
+);
 console.log(`  console errors: ${result.consoleErrors.length}`);
 for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);

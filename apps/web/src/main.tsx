@@ -1,5 +1,5 @@
 import "@maiden-vault/ui/styles.css";
-import { MockSource, VaultApp } from "@maiden-vault/ui";
+import { BrowserFavorites, MockSource, VaultApp } from "@maiden-vault/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -11,6 +11,6 @@ if (!root) throw new Error("Missing #root");
 
 createRoot(root).render(
   <StrictMode>
-    <VaultApp source={new MockSource()} />
+    <VaultApp source={new MockSource()} favorites={new BrowserFavorites()} />
   </StrictMode>,
 );
