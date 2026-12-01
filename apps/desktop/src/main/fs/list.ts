@@ -32,17 +32,47 @@ import path from "node:path";
 export function resolveInVolume(mountPath: string, relPath: string): string {
   const segments = relPathSegments(relPath);
   for (const segment of segments) {
-    // On Windows "C:" would switch drives and "name:stream" opens a data stream.
-    if (!isSafeSegment(segment) || (process.platform === "win32" && segment.includes(":"))) {
+    if (!isSafeSegment(segment) || (process.platform === "win32" && isWindowsTrick(segment))) {
       throw new SourceError("invalid", "That path isn't inside the drive");
     }
   }
   const abs = path.join(mountPath, ...segments);
-  const back = path.relative(mountPath, abs);
-  if (back.startsWith("..") || path.isAbsolute(back)) {
+  if (!isInside(mountPath, abs)) {
     throw new SourceError("invalid", "That path isn't inside the drive");
   }
   return abs;
+}
+
+/** Windows names that don't mean what they say: drive switches, data streams, devices, trailing dots. */
+const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+function isWindowsTrick(segment: string): boolean {
+  // "C:" switches drives and "name:stream" opens a data stream; Windows drops trailing
+  // dots and spaces ("..." can become ".."); "CON" and "NUL.mp4" are devices, not files.
+  return segment.includes(":") || /[. ]$/.test(segment) || WINDOWS_DEVICES.test(segment);
+}
+
+/** Is `target` the folder `root` or something under it? (A name like "..foo" is fine.) */
+function isInside(root: string, target: string): boolean {
+  const back = path.relative(root, target);
+  return !(back === ".." || back.startsWith(`..${path.sep}`) || path.isAbsolute(back));
+}
+
+/**
+ * Like resolveInVolume, but also follows links on disk: a junction or symlink
+ * in the middle of the path that leads off the drive is refused. Use this
+ * before anything reads a file or folder for the page. Returns the real path.
+ */
+export async function resolveRealInVolume(mountPath: string, relPath: string): Promise<string> {
+  const abs = resolveInVolume(mountPath, relPath);
+  try {
+    const [realMount, real] = await Promise.all([fs.realpath(mountPath), fs.realpath(abs)]);
+    if (!isInside(realMount, real)) {
+      throw new SourceError("invalid", "That path isn't inside the drive");
+    }
+    return real;
+  } catch (e) {
+    throw toSourceError(e);
+  }
 }
 
 function isoOrNull(date: Date): string | null {

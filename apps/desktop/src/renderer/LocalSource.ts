@@ -1,10 +1,16 @@
 import {
   BaseSource,
   SourceError,
+  baseName,
+  buildMediaUrl,
+  kindForName,
+  mayPlayNatively,
   type EntryRef,
   type IpcResult,
   type ListOptions,
   type ListPage,
+  type PlaybackPlan,
+  type ThumbSize,
   type Unsubscribe,
   type Volume,
 } from "@maiden-vault/core";
@@ -35,5 +41,27 @@ export class LocalSource extends BaseSource {
 
   async list(dir: EntryRef, opts: ListOptions): Promise<ListPage> {
     return unwrap(await this.bridge.list({ dir, opts }));
+  }
+
+  /**
+   * An address the page can load a picture from. The main process draws and
+   * caches the picture when the address is first requested, so asking is free.
+   */
+  override thumb(ref: EntryRef, size: ThumbSize): Promise<string> {
+    return Promise.resolve(
+      buildMediaUrl({ kind: "thumb", size, volumeId: ref.volumeId, path: ref.path }),
+    );
+  }
+
+  /** Play it in the window if the container is one Chromium reads; otherwise it needs a proxy (not built yet). */
+  override playable(ref: EntryRef): Promise<PlaybackPlan> {
+    const name = baseName(ref.path);
+    if (!mayPlayNatively(name, kindForName(name, false))) {
+      return Promise.resolve({ kind: "proxy", url: null, ready: false });
+    }
+    return Promise.resolve({
+      kind: "native",
+      url: buildMediaUrl({ kind: "file", volumeId: ref.volumeId, path: ref.path }),
+    });
   }
 }

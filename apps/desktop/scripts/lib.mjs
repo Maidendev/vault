@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const external = [
   "electron",
   "systeminformation",
+  "ffmpeg-static",
   ...builtinModules,
   ...builtinModules.map((name) => `node:${name}`),
 ];

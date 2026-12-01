@@ -3,6 +3,8 @@
 // result.json land in apps/desktop/out/smoke/.
 //
 //   VAULT_SMOKE_VOLUME="(F:)"  open the drive whose label contains this text
+//   VAULT_SMOKE_OPEN="F:\\Footage"  also open this folder (read-only) and check its
+//                               thumbnails, video and image preview; it should hold media
 //   node scripts/smoke.mjs --dev   run against the Vite dev server instead
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -63,8 +65,49 @@ console.log(
 console.log(
   `  panel resize:   ${result.resizeHandles} handles, locations panel ${result.sidebarWidths.join(" px → ")} px (start → keyboard → mouse drag)`,
 );
+console.log(`  menu bar:       ${result.menuBar.top.join(" | ")}`);
+console.log(`  View menu:      ${result.menuBar.view.join(" | ")}`);
+console.log(`  Help menu:      ${result.menuBar.help.join(" | ")}`);
+console.log(`  update check:   ${result.updateCheck}`);
+const media = result.media;
+let mediaOk = true;
+if (media.opened) {
+  console.log(
+    `  media folder:   ${media.opened} — ${media.cards} cards shown, ${media.picturesLoaded} of ${media.pictureCards} video/image cards have a picture`,
+  );
+  const v = media.video;
+  if (v) {
+    console.log(
+      `  video preview:  ${v.name} — readyState ${v.readyState}, ${v.width}px wide, ${v.duration.toFixed(1)} s; played to ${v.playedTo.toFixed(2)} s, seeked to ${v.seekedTo.toFixed(1)} s, full screen ${v.fullscreen}${v.error ? `, ERROR ${v.error}` : ""}`,
+    );
+    console.log(`  playback clock: ${v.timeline}`);
+    mediaOk &&= !v.error && v.width > 0 && v.playedTo > 0.5;
+  }
+  if (media.imagePreview) {
+    console.log(
+      `  image preview:  ${media.imagePreview.name} — ${media.imagePreview.width}px wide in the panel`,
+    );
+    mediaOk &&= media.imagePreview.width > 0;
+  }
+  mediaOk &&= media.pictureCards === 0 || media.picturesLoaded > 0;
+}
+console.log(
+  `  size slider:    list view "${result.sizing.list}" with ${result.sizing.listRows} rows; largest thumbnails ${result.sizing.largest} column(s); in a 380 px window the Files area is ${result.sizing.narrowWidth} px wide with ${result.sizing.narrowColumns} column(s)`,
+);
+console.log(
+  `  docking:        preview panel was ${result.docking.before}; ${result.docking.zones} drop zones shown while dragging; dropped → ${result.docking.after}; after Reset Layout → ${result.docking.afterReset}`,
+);
+const layoutOk =
+  result.docking.before === "right" &&
+  result.docking.after === "bottom" &&
+  result.docking.afterReset === "right" &&
+  result.docking.zones === 4 &&
+  result.sizing.list === "list" &&
+  result.sizing.narrowColumns === 1;
 console.log(`  console errors: ${result.consoleErrors.length}`);
 for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);
 
-process.exit(code === 0 && result.ok && result.consoleErrors.length === 0 ? 0 : 1);
+process.exit(
+  code === 0 && result.ok && mediaOk && layoutOk && result.consoleErrors.length === 0 ? 0 : 1,
+);

@@ -1,3 +1,4 @@
+import { MEDIA_SCHEME } from "@maiden-vault/core";
 import { app, protocol, session, type WebContents } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -14,7 +15,8 @@ const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data:",
+  `img-src 'self' data: ${MEDIA_SCHEME}:`,
+  `media-src ${MEDIA_SCHEME}:`,
   "font-src 'self'",
   "connect-src 'self'",
   "base-uri 'none'",
@@ -28,7 +30,8 @@ const DEV_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  `img-src 'self' data: ${MEDIA_SCHEME}:`,
+  `media-src ${MEDIA_SCHEME}:`,
   "connect-src 'self' ws://127.0.0.1:* ws://localhost:*",
   "base-uri 'none'",
   "form-action 'none'",
@@ -67,6 +70,11 @@ export function resolveDevUrl(): string | null {
 export function registerSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    // `stream` lets <video> and <audio> read it as a stream, which playing and seeking need.
+    {
+      scheme: MEDIA_SCHEME,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    },
   ]);
 }
 
@@ -131,9 +139,16 @@ export function lockDown(contents: WebContents, devUrl: string | null): void {
   contents.on("will-attach-webview", (event) => event.preventDefault());
 }
 
-export function denyAllPermissions(): void {
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false),
+/** The one thing the page may ask the system for: full screen, for the video player's button. */
+const ALLOWED_PERMISSIONS = new Set<string>(["fullscreen"]);
+
+/** Every permission is refused, except full screen asked for by the app's own page. */
+export function restrictPermissions(devUrl: string | null): void {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(ALLOWED_PERMISSIONS.has(permission) && isAppUrl(details.requestingUrl, devUrl)),
   );
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionCheckHandler(
+    (_contents, permission, requestingOrigin) =>
+      ALLOWED_PERMISSIONS.has(permission) && isAppUrl(requestingOrigin, devUrl),
+  );
 }

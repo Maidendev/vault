@@ -19,7 +19,7 @@ const LATER = "Not built yet";
 
 export function TopBar({ canBack, canForward, onBack, onForward, breadcrumb }: TopBarProps) {
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-card-border bg-card px-4 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-card-border bg-card px-4 py-2.5 max-[560px]:gap-x-2.5 max-[560px]:px-2.5">
       <div className="flex items-center gap-2.5">
         <img src={lockup} alt="Maiden" className="block h-[22px] w-auto" />
         <span className="rounded border border-primary-border/70 px-2 py-[3px] text-xs font-semibold uppercase tracking-[0.12em] text-primary-text">
@@ -48,10 +48,11 @@ export function TopBar({ canBack, canForward, onBack, onForward, breadcrumb }: T
         </button>
       </div>
 
-      <div className="min-w-0 flex-1 basis-[320px]">{breadcrumb}</div>
+      <div className="min-w-0 flex-1 basis-[160px]">{breadcrumb}</div>
 
+      {/* The search box and the buttons below are placeholders until their phases; they step aside in narrow windows. */}
       <label
-        className="flex h-8 min-w-[180px] flex-[0_1_280px] items-center gap-2 rounded-button border border-border bg-raised px-2.5"
+        className="flex h-8 min-w-[140px] flex-[0_1_280px] items-center gap-2 rounded-button border border-border bg-raised px-2.5 max-[640px]:hidden"
         title={LATER}
       >
         <Search size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -64,7 +65,7 @@ export function TopBar({ canBack, canForward, onBack, onForward, breadcrumb }: T
         />
       </label>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-[900px]:hidden">
         <button type="button" className={BAR_BUTTON} disabled title={LATER}>
           <PencilLine size={14} aria-hidden="true" />
           Batch rename

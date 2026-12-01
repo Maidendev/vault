@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { listDirectory, resolveInVolume } from "../src/main/fs/list";
+import { listDirectory, resolveInVolume, resolveRealInVolume } from "../src/main/fs/list";
 
 // A throwaway folder in the OS temp directory stands in for a volume.
 const mount = await fs.mkdtemp(path.join(os.tmpdir(), "vault-list-test-"));
@@ -120,6 +120,36 @@ try {
     assert.equal(withLink.skipped, 1);
   } catch (e) {
     if (!(e instanceof Error) || !("code" in e) || e.code !== "EPERM") throw e;
+  }
+
+  // A link in the middle of a path must not lead off the drive. A junction needs no
+  // special rights on Windows; elsewhere a directory symlink does the same job.
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vault-outside-"));
+  try {
+    await fs.writeFile(path.join(outside, "secret.jpg"), "x");
+    await fs.symlink(outside, path.join(mount, "Link"), "junction");
+    await assert.rejects(resolveRealInVolume(mount, "Link"), isSourceError("invalid"));
+    await assert.rejects(resolveRealInVolume(mount, "Link/secret.jpg"), isSourceError("invalid"));
+    // The lexical check alone would have let it through; that is the hole this closes.
+    assert.doesNotThrow(() => resolveInVolume(mount, "Link/secret.jpg"));
+    // Ordinary paths still resolve, to their real location, and a missing one is "not found".
+    assert.ok((await resolveRealInVolume(mount, "alpha")).endsWith("alpha"));
+    assert.equal((await resolveRealInVolume(mount, "")).length > 0, true);
+    await assert.rejects(resolveRealInVolume(mount, "nope/at/all"), isSourceError("notFound"));
+  } catch (e) {
+    if (!(e instanceof Error) || !("code" in e) || e.code !== "EPERM") throw e;
+  } finally {
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+
+  // Windows names that don't mean what they say.
+  if (process.platform === "win32") {
+    for (const bad of ["a/...", "name. ", "trailing.", "CON", "nul.mp4", "a/COM1.txt"]) {
+      assert.throws(() => resolveInVolume(mount, bad), isSourceError("invalid"), bad);
+    }
+    // A name that merely starts with dots is fine.
+    assert.doesNotThrow(() => resolveInVolume(mount, "..foo/.bar"));
+    assert.doesNotThrow(() => resolveInVolume(mount, "console.log"));
   }
 } finally {
   await fs.rm(mount, { recursive: true, force: true });

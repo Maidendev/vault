@@ -1,6 +1,10 @@
-import { app, type BrowserWindow } from "electron";
+import { IPC_CHANNELS, type UpdateCheckResult } from "@maiden-vault/core";
+import { Menu, app, type BrowserWindow, type MenuItem } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { locateAbsolutePath } from "./fs/locate";
+import type { UpdateService } from "./updater";
+import type { VolumeService } from "./volumes";
 
 // A self-check for `npm run smoke:desktop`: drive the real window the way a
 // person would (open a drive, open a folder, go back), write what was seen to
@@ -30,6 +34,45 @@ interface SmokeResult {
   openedFolder: string | null;
   breadcrumbInFolder: string | null;
   breadcrumbAfterBack: string | null;
+  /** The menu bar as built: top-level labels, then the Help items. */
+  menuBar: { top: string[]; help: string[]; view: string[] };
+  /** What Help ▸ Check for Updates finds (no dialog in a self-check). */
+  updateCheck: UpdateCheckResult["status"] | null;
+  /** Only filled when VAULT_SMOKE_OPEN names a folder with media in it. */
+  media: {
+    opened: string | null;
+    cards: number;
+    pictureCards: number;
+    picturesLoaded: number;
+    video: {
+      name: string;
+      readyState: number;
+      width: number;
+      duration: number;
+      error: string | null;
+      playedTo: number;
+      /** What the playback clock did over 2.4 s after Play, for diagnosing stalls. */
+      timeline: string;
+      seekedTo: number;
+      fullscreen: boolean;
+    } | null;
+    imagePreview: { name: string; width: number } | null;
+  };
+  /** The thumbnail slider: the view and column counts at the ends and in a narrow window. */
+  sizing: {
+    list: string | null;
+    listRows: number;
+    largest: number;
+    narrowColumns: number;
+    narrowWidth: number;
+  };
+  /** Where the preview panel ended up after dragging its header to the bottom, and after reset. */
+  docking: {
+    before: string | null;
+    after: string | null;
+    afterReset: string | null;
+    zones: number;
+  };
   consoleErrors: string[];
 }
 
@@ -39,8 +82,24 @@ export function smokeOutDir(): string | null {
   return app.isPackaged ? null : (process.env.VAULT_SMOKE_OUT ?? null);
 }
 
-export function runSmoke(win: BrowserWindow, outDir: string): void {
+export function runSmoke(
+  win: BrowserWindow,
+  outDir: string,
+  services: { volumes: VolumeService; updates: UpdateService },
+): void {
   const result: SmokeResult = {
+    menuBar: { top: [], help: [], view: [] },
+    updateCheck: null,
+    media: {
+      opened: null,
+      cards: 0,
+      pictureCards: 0,
+      picturesLoaded: 0,
+      video: null,
+      imagePreview: null,
+    },
+    sizing: { list: null, listRows: 0, largest: 0, narrowColumns: 0, narrowWidth: 0 },
+    docking: { before: null, after: null, afterReset: null, zones: 0 },
     ok: false,
     error: null,
     title: "",
@@ -77,7 +136,9 @@ export function runSmoke(win: BrowserWindow, outDir: string): void {
     for (;;) {
       const value = await js<T>(code);
       if (done(value)) return value;
-      if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+      if (Date.now() > deadline) {
+        throw new Error(`Timed out waiting for ${what} (last seen: ${JSON.stringify(value)})`);
+      }
       await sleep(150);
     }
   }
@@ -167,17 +228,17 @@ export function runSmoke(win: BrowserWindow, outDir: string): void {
     }
 
     // Widen the locations panel from the keyboard (the same code path as dragging).
-    const SIDEBAR_WIDTH = `Math.round(document.querySelector('aside[aria-label="Locations"]').getBoundingClientRect().width)`;
+    const SIDEBAR_WIDTH = `Math.round(document.querySelector('[data-panel="locations"]').getBoundingClientRect().width)`;
     const before = await js<number>(SIDEBAR_WIDTH);
     await js(
-      `(() => { const handle = document.querySelector('[role="separator"]'); for (let i = 0; i < 4; i += 1) handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`,
+      `(() => { const handle = document.querySelector('[data-splitter="left"]'); for (let i = 0; i < 4; i += 1) handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`,
     );
     await sleep(200);
     const afterKeys = await js<number>(SIDEBAR_WIDTH);
 
     // Then drag the same edge 100 px to the right with real mouse events.
     const grip = await js<{ x: number; y: number }>(
-      `(() => { const r = document.querySelector('[role="separator"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 200) }; })()`,
+      `(() => { const r = document.querySelector('[data-splitter="left"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 200) }; })()`,
     );
     win.webContents.sendInputEvent({ type: "mouseMove", x: grip.x, y: grip.y });
     win.webContents.sendInputEvent({
@@ -210,6 +271,168 @@ export function runSmoke(win: BrowserWindow, outDir: string): void {
     result.resizeHandles = await js<number>(
       `document.querySelectorAll('[role="separator"]').length`,
     );
+
+    // ----- The menu bar and the update check -----
+    const menu = Menu.getApplicationMenu();
+    const plainLabel = (item: MenuItem) => item.label.replaceAll("&", "");
+    const shownItems = (name: string) =>
+      (menu?.items.find((i) => plainLabel(i) === name)?.submenu?.items ?? [])
+        .filter((i) => i.visible && i.type !== "separator")
+        .map(plainLabel);
+    result.menuBar = {
+      top: menu?.items.map(plainLabel) ?? [],
+      help: shownItems("Help"),
+      view: shownItems("View"),
+    };
+    result.updateCheck = (await services.updates.check()).status;
+
+    // ----- Thumbnails, preview, size slider, docking, narrow window -----
+    // Opens the folder named in VAULT_SMOKE_OPEN the way File ▸ Open Folder does:
+    // a command from the main process to the page.
+    const mediaFolder = process.env.VAULT_SMOKE_OPEN;
+    if (mediaFolder) {
+      const place = locateAbsolutePath(await services.volumes.list(), mediaFolder);
+      if (!place) throw new Error(`VAULT_SMOKE_OPEN isn't on a connected drive: ${mediaFolder}`);
+      win.webContents.send(IPC_CHANNELS.menuCommand, { id: "openLocation", ...place });
+      const wantTitle = place.path.split("/").at(-1) ?? "";
+      await until<string>(
+        "the media folder to open",
+        `document.querySelector('[data-folder-title]')?.textContent ?? ''`,
+        (text) => text === wantTitle,
+      );
+      await until<boolean>("the media folder's contents", SETTLED, Boolean);
+      result.media.opened = wantTitle;
+
+      const COUNTS = `({ cards: document.querySelectorAll('[data-entry-name]').length, pictureCards: Array.from(document.querySelectorAll('[data-entry-kind]')).filter((el) => el.dataset.entryKind === 'video' || el.dataset.entryKind === 'image').length, loaded: Array.from(document.querySelectorAll('img[data-thumb]')).filter((i) => i.complete && i.naturalWidth > 0).length })`;
+      type Counts = { cards: number; pictureCards: number; loaded: number };
+      await until<Counts>(
+        "pictures on the cards",
+        COUNTS,
+        (c) => c.pictureCards === 0 || c.loaded > 0,
+        30_000,
+      );
+      await sleep(4_000);
+      const counts = await js<Counts>(COUNTS);
+      result.media.cards = counts.cards;
+      result.media.pictureCards = counts.pictureCards;
+      result.media.picturesLoaded = counts.loaded;
+      await shot("5-thumbnails.png");
+
+      // Select a video: it should load in the preview, play, seek and go full screen.
+      const videoName = await js<string | null>(
+        `(() => { const el = document.querySelector('[data-entry-kind="video"]'); if (!el) return null; el.click(); return el.dataset.entryName; })()`,
+      );
+      if (videoName) {
+        await sleep(600);
+        const outcome = await js<NonNullable<SmokeResult["media"]["video"]>>(`(async () => {
+          const out = { name: ${JSON.stringify(videoName)}, readyState: 0, width: 0, duration: 0, error: null, playedTo: 0, timeline: '', seekedTo: 0, fullscreen: false };
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const v = document.querySelector('[data-preview-video]');
+          if (!v) { out.error = 'no player (shown the "can\\'t play" message)'; return out; }
+          const once = (name, ms) => Promise.race([new Promise((r) => v.addEventListener(name, r, { once: true })), wait(ms)]);
+          if (v.readyState < 1) await once('loadedmetadata', 8000);
+          out.readyState = v.readyState; out.width = v.videoWidth; out.duration = v.duration || 0;
+          if (v.error) { out.error = v.error.message || 'media error ' + v.error.code; return out; }
+          try {
+            let waiting = 0;
+            v.addEventListener('waiting', () => { waiting += 1; });
+            await v.play();
+            const samples = [];
+            for (let i = 0; i < 6; i += 1) { await wait(400); samples.push(Math.round(v.currentTime * 100) / 100); }
+            out.playedTo = v.currentTime;
+            const end = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+            out.timeline = 'clock ' + samples.join(' → ') + ' s; paused=' + v.paused + ' readyState=' + v.readyState + ' networkState=' + v.networkState + ' waiting=' + waiting + ' buffered to ' + end.toFixed(1) + ' s';
+          } catch (e) { out.error = 'play: ' + e.message; }
+          if (out.duration > 4) { const seeked = once('seeked', 6000); v.currentTime = out.duration / 2; await seeked; out.seekedTo = v.currentTime; }
+          try { await v.requestFullscreen(); out.fullscreen = document.fullscreenElement !== null; await document.exitFullscreen(); } catch (e) { out.error = (out.error ?? '') + ' fullscreen: ' + e.message; }
+          v.pause();
+          await wait(1200);
+          return out;
+        })()`);
+        result.media.video = outcome;
+        await shot("6-video-preview.png");
+      }
+
+      // Select an image: it should appear in the preview.
+      const imageName = await js<string | null>(
+        `(() => { const el = document.querySelector('[data-entry-kind="image"]'); if (!el) return null; el.click(); return el.dataset.entryName; })()`,
+      );
+      if (imageName) {
+        const width = await until<number>(
+          "the image in the preview",
+          `document.querySelector('[data-preview-image]')?.naturalWidth ?? 0`,
+          (w) => w > 0,
+          15_000,
+        ).catch(() => 0);
+        result.media.imagePreview = { name: imageName, width };
+        await shot("6b-image-preview.png");
+      }
+    }
+
+    // The slider's far left is the list: one line per file.
+    await js(`document.querySelector('button[aria-label="File names only"]').click()`);
+    await sleep(300);
+    result.sizing.list = await js(`document.querySelector('[data-view]')?.dataset.view ?? null`);
+    result.sizing.listRows = await js(`document.querySelectorAll('[role="option"]').length`);
+    await shot("7-list.png");
+    await js(`document.querySelector('button[aria-label="Largest thumbnails"]').click()`);
+    await sleep(300);
+    result.sizing.largest = Number(
+      await js(`document.querySelector('[data-view]')?.dataset.columns ?? 0`),
+    );
+    await js(
+      `(() => { const input = document.querySelector('[data-size-slider]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(input, '5'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+    );
+    await sleep(300);
+
+    // Drag the Preview panel's header to the bottom of the window with the real mouse.
+    const DOCK_OF_PREVIEW = `document.querySelector('[data-panel="preview"]')?.closest('[data-dock]')?.dataset.dock ?? null`;
+    result.docking.before = await js(DOCK_OF_PREVIEW);
+    const rects = await js<{ from: { x: number; y: number }; to: { x: number; y: number } }>(
+      `(() => { const h = document.querySelector('[data-panel-header="preview"]').getBoundingClientRect(); const files = document.querySelector('main[aria-label="Files"]').parentElement.parentElement.getBoundingClientRect(); return { from: { x: Math.round(h.left + h.width * 0.4), y: Math.round(h.top + h.height / 2) }, to: { x: Math.round(files.left + files.width * 0.5), y: Math.round(files.top + files.height * 0.85) } }; })()`,
+    );
+    win.webContents.sendInputEvent({ type: "mouseMove", ...rects.from });
+    win.webContents.sendInputEvent({
+      type: "mouseDown",
+      ...rects.from,
+      button: "left",
+      clickCount: 1,
+    });
+    for (let step = 1; step <= 10; step += 1) {
+      win.webContents.sendInputEvent({
+        type: "mouseMove",
+        x: Math.round(rects.from.x + ((rects.to.x - rects.from.x) * step) / 10),
+        y: Math.round(rects.from.y + ((rects.to.y - rects.from.y) * step) / 10),
+        button: "left",
+        modifiers: ["leftbuttondown"],
+      });
+      await sleep(30);
+    }
+    await sleep(150);
+    result.docking.zones = await js(`document.querySelectorAll('[data-drop-zone]').length`);
+    await shot("8a-dragging.png");
+    win.webContents.sendInputEvent({ type: "mouseUp", ...rects.to, button: "left", clickCount: 1 });
+    await sleep(400);
+    result.docking.after = await js(DOCK_OF_PREVIEW);
+    await shot("8b-preview-below.png");
+
+    // Reset the layout the way View ▸ Panels ▸ Reset Layout does.
+    win.webContents.send(IPC_CHANNELS.menuCommand, { id: "layout.reset" });
+    await sleep(400);
+    result.docking.afterReset = await js(DOCK_OF_PREVIEW);
+
+    // Squeeze the window: the Files area should still fit one column of items.
+    win.setSize(380, 720);
+    await sleep(600);
+    result.sizing.narrowWidth = await js(
+      `Math.round(document.querySelector('main[aria-label="Files"]').getBoundingClientRect().width)`,
+    );
+    result.sizing.narrowColumns = Number(
+      await js(`document.querySelector('[data-columns]')?.dataset.columns ?? 0`),
+    );
+    await shot("9-narrow.png");
+    win.setSize(1440, 900);
+    await sleep(300);
 
     // On Windows, USB hard drives are told apart by a slower background query.
     // Give it a few seconds, then record the list as it ends up.

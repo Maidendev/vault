@@ -1,10 +1,14 @@
 import {
   IPC_CHANNELS,
+  entryActionRequestSchema,
+  entryActionResponseSchema,
   getFavoritesResponseSchema,
   ipcResultSchema,
   listRequestSchema,
   listResponseSchema,
   listVolumesResponseSchema,
+  menuCommandSchema,
+  menuStateSchema,
   setFavoritesRequestSchema,
   setFavoritesResponseSchema,
   type IpcResult,
@@ -21,6 +25,12 @@ const volumesResult = ipcResultSchema(listVolumesResponseSchema);
 const listResult = ipcResultSchema(listResponseSchema);
 const getFavoritesResult = ipcResultSchema(getFavoritesResponseSchema);
 const setFavoritesResult = ipcResultSchema(setFavoritesResponseSchema);
+const entryActionResult = ipcResultSchema(entryActionResponseSchema);
+
+const refused: IpcResult<never> = {
+  ok: false,
+  error: { code: "invalid", message: "The request wasn't understood" },
+};
 
 function parsed<S extends z.ZodTypeAny>(schema: S, raw: unknown): z.infer<S> | IpcResult<never> {
   const result = schema.safeParse(raw);
@@ -65,6 +75,34 @@ const bridge: VaultBridge = {
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.volumesChanged, listener);
     };
+  },
+
+  reveal: async (ref) => {
+    const checked = entryActionRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(entryActionResult, await ipcRenderer.invoke(IPC_CHANNELS.reveal, checked.data));
+  },
+
+  copyPath: async (ref) => {
+    const checked = entryActionRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(entryActionResult, await ipcRenderer.invoke(IPC_CHANNELS.copyPath, checked.data));
+  },
+
+  onMenuCommand: (cb) => {
+    const listener = (_event: unknown, raw: unknown) => {
+      const command = menuCommandSchema.safeParse(raw);
+      if (command.success) cb(command.data);
+    };
+    ipcRenderer.on(IPC_CHANNELS.menuCommand, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.menuCommand, listener);
+    };
+  },
+
+  setMenuState: (state) => {
+    const checked = menuStateSchema.safeParse(state);
+    if (checked.success) ipcRenderer.send(IPC_CHANNELS.menuState, checked.data);
   },
 };
 

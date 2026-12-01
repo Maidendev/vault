@@ -14,4 +14,5 @@ export * from "./organize";
 export * from "./journal";
 export * from "./playlist";
 export * from "./favorite";
+export * from "./menu";
 export * from "./ipc";

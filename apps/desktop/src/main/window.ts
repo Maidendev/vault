@@ -12,12 +12,14 @@ export function createMainWindow({ preloadPath, devUrl }: WindowOptions): Browse
     title: "Maiden Vault",
     width: 1440,
     height: 900,
-    minWidth: 720,
-    minHeight: 480,
+    // Small enough to squeeze the Files area down to a single column of items.
+    minWidth: 340,
+    minHeight: 320,
     // --background from tokens.css, so there's no white flash before the first paint.
     backgroundColor: "#13161b",
     show: false,
-    autoHideMenuBar: true,
+    // The menu bar (File, Edit, View, Go, Window, Help) always shows.
+    autoHideMenuBar: false,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,

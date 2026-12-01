@@ -75,10 +75,14 @@ export abstract class BaseSource implements Source {
   probe(): Promise<MediaInfo> {
     return this.later("probe");
   }
-  thumb(): Promise<string> {
+  // These two declare their parameters so a real Source can override them with
+  // the same shape; the placeholder itself has no use for either.
+  thumb(ref: EntryRef, size: ThumbSize): Promise<string> {
+    void [ref, size];
     return this.later("thumb");
   }
-  playable(): Promise<PlaybackPlan> {
+  playable(ref: EntryRef): Promise<PlaybackPlan> {
+    void ref;
     return this.later("playable");
   }
   search(): Promise<ListPage> {

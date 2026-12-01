@@ -15,6 +15,14 @@ export const IPC_CHANNELS = {
   setFavorites: "vault:setFavorites",
   /** Main → renderer, no payload: the set of volumes changed, ask again. */
   volumesChanged: "vault:volumesChanged",
+  /** Show a file or folder in the system's file manager. */
+  reveal: "vault:reveal",
+  /** Put a file or folder's full path on the clipboard. */
+  copyPath: "vault:copyPath",
+  /** Main → renderer: the person chose a menu item. Payload is a MenuCommand. */
+  menuCommand: "vault:menuCommand",
+  /** Renderer → main, no reply: what is on screen now. Payload is a MenuState. */
+  menuState: "vault:menuState",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -48,6 +56,11 @@ export const listRequestSchema = z.object({ dir: entryRefSchema, opts: listOptio
 export type ListRequest = z.infer<typeof listRequestSchema>;
 
 export const listResponseSchema = listPageSchema;
+
+// Reveal and copy-path name one file or folder; the main process turns the
+// reference into a path on a connected drive, or refuses it.
+export const entryActionRequestSchema = entryRefSchema;
+export const entryActionResponseSchema = z.literal(true);
 
 // Favorites (pinned folders) are app preferences, not part of a Source.
 export const getFavoritesResponseSchema = favoritesSchema;

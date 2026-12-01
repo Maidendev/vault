@@ -1,9 +1,8 @@
 import { formatBytes, type Entry, type Volume } from "@maiden-vault/core";
 import type { ReactNode } from "react";
-import { EntryIcon } from "../icons";
 import { KIND_LABELS, cx, formatDate } from "../util";
 
-interface InspectorProps {
+interface DetailsPanelProps {
   entry: Entry | null;
   /** The volume the entry is on, for showing where it lives. */
   volume: Volume | null;
@@ -13,7 +12,9 @@ function Row({ label, children, mono }: { label: string; children: ReactNode; mo
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cx("m-0 min-w-0 break-words", mono && "font-mono")}>{children}</dd>
+      <dd className={cx("m-0 min-w-0 [overflow-wrap:anywhere]", mono && "font-mono")}>
+        {children}
+      </dd>
     </>
   );
 }
@@ -21,17 +22,12 @@ function Row({ label, children, mono }: { label: string; children: ReactNode; mo
 const TAB = "border-0 bg-transparent px-2.5 py-2 text-xs font-semibold";
 
 /**
- * Preview and details for the selected item. The player, Notes and QC arrive
- * in later phases; today it shows what the file system knows.
+ * Details for the selected item: its name and what the file system knows.
+ * Notes and QC arrive in later phases.
  */
-export function Inspector({ entry, volume }: InspectorProps) {
+export function DetailsPanel({ entry, volume }: DetailsPanelProps) {
   return (
     <div className="flex flex-col">
-      <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-black/35 text-muted-foreground">
-        {entry ? <EntryIcon kind={entry.kind} size={34} /> : null}
-        <span className="text-xs">{entry ? "No preview yet" : "Nothing selected"}</span>
-      </div>
-
       {entry && (
         <div className="px-3.5 pt-3">
           <div className="break-all font-mono text-[13px] font-semibold" data-inspector-name>
@@ -74,7 +70,7 @@ export function Inspector({ entry, volume }: InspectorProps) {
       </div>
 
       {entry ? (
-        <dl className="m-0 grid grid-cols-[112px_1fr] gap-x-2.5 gap-y-[7px] px-3.5 py-3 text-xs">
+        <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-[7px] px-3.5 py-3 text-xs">
           <Row label="Kind">{KIND_LABELS[entry.kind]}</Row>
           <Row label="Size">{entry.size === null ? "—" : formatBytes(entry.size)}</Row>
           <Row label="Modified">{formatDate(entry.mtime)}</Row>

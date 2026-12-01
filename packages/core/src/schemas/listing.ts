@@ -48,9 +48,23 @@ export const listPageSchema = z.object({
 });
 export type ListPage = z.infer<typeof listPageSchema>;
 
-export const THUMB_SIZES = ["list", "grid", "poster"] as const;
+/** Picture tiers, named by the longest side they're made at. "preview" is what the preview panel shows. */
+export const THUMB_SIZES = ["small", "medium", "large", "preview"] as const;
 export const thumbSizeSchema = z.enum(THUMB_SIZES);
 export type ThumbSize = z.infer<typeof thumbSizeSchema>;
+
+export const THUMB_PIXELS: Readonly<Record<ThumbSize, number>> = {
+  small: 160,
+  medium: 320,
+  large: 640,
+  preview: 1600,
+};
+
+/** The smallest tier that stays sharp for a card `cssWidth` pixels wide on a screen with this pixel ratio. */
+export function thumbSizeFor(cssWidth: number, pixelRatio = 1): ThumbSize {
+  const wanted = cssWidth * Math.max(1, pixelRatio);
+  return (["small", "medium", "large"] as const).find((s) => THUMB_PIXELS[s] >= wanted) ?? "large";
+}
 
 export const playbackPlanSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("native"), url: z.string() }),

@@ -3,21 +3,26 @@ import { BrowserWindow, app } from "electron";
 import path from "node:path";
 import { FavoritesFileStore } from "./favorites";
 import { registerIpc } from "./ipc";
+import { installMediaProtocol } from "./media/protocol";
+import { createThumbnailService } from "./media/thumbnails";
+import { installMenu } from "./menu";
 import {
-  denyAllPermissions,
   installAppProtocol,
   installDevCsp,
   isAppUrl,
   lockDown,
   registerSchemes,
   resolveDevUrl,
+  restrictPermissions,
 } from "./security";
 import { runSmoke, smokeOutDir } from "./smoke";
+import { createUpdateService } from "./updater";
 import { createVolumeService } from "./volumes";
 import { createMainWindow } from "./window";
 
 // Maiden Vault's main process: the "local agent" (docs/plan/ARCHITECTURE.md).
-// Today it lists drives and folders; the catalog, media, XMP, journal and
+// Today it lists drives and folders, serves thumbnails and playable files to
+// the page, and owns the menu bar; the catalog, ffmpeg, XMP, journal and
 // bridges arrive phase by phase.
 
 app.setName("Maiden Vault");
@@ -32,12 +37,15 @@ const rendererDir = path.join(__dirname, "../renderer");
 
 let mainWindow: BrowserWindow | null = null;
 
+/** Set once the app is ready; the self-check uses them to drive the real services. */
+let services: Parameters<typeof runSmoke>[2] | null = null;
+
 function openMainWindow(): void {
   mainWindow = createMainWindow({ preloadPath, devUrl });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
-  if (smokeOut) runSmoke(mainWindow, smokeOut);
+  if (smokeOut && services) runSmoke(mainWindow, smokeOut, services);
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -58,11 +66,18 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     installAppProtocol(rendererDir);
     if (devUrl) installDevCsp(devUrl);
-    denyAllPermissions();
+    restrictPermissions(devUrl);
 
     const volumes = createVolumeService();
     const favorites = new FavoritesFileStore(path.join(app.getPath("userData"), "favorites.json"));
-    registerIpc({ volumes, favorites, isAppUrl: (url) => isAppUrl(url, devUrl) });
+    const thumbnails = createThumbnailService(path.join(app.getPath("userData"), "thumbs"));
+    installMediaProtocol({ volumes, thumbnails });
+    void thumbnails.prune();
+
+    const updates = createUpdateService();
+    const menu = installMenu({ getWindow: () => mainWindow, volumes, updates });
+    registerIpc({ volumes, favorites, menu, isAppUrl: (url) => isAppUrl(url, devUrl) });
+    services = { volumes, updates };
     volumes.onChange(() => {
       for (const win of BrowserWindow.getAllWindows()) {
         win.webContents.send(IPC_CHANNELS.volumesChanged);

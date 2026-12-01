@@ -1,19 +1,25 @@
 import {
   IPC_CHANNELS,
   SourceError,
+  entryActionRequestSchema,
+  entryActionResponseSchema,
   getFavoritesResponseSchema,
   listRequestSchema,
   listResponseSchema,
   listVolumesResponseSchema,
+  menuStateSchema,
   setFavoritesRequestSchema,
   setFavoritesResponseSchema,
+  type EntryRef,
   type IpcResult,
   type SourceErrorCode,
 } from "@maiden-vault/core";
-import { ipcMain, type IpcMainInvokeEvent } from "electron";
+import { clipboard, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
+import fs from "node:fs/promises";
 import type { z } from "zod";
 import type { FavoritesFileStore } from "./favorites";
-import { listDirectory, resolveInVolume } from "./fs/list";
+import { listDirectory, resolveRealInVolume } from "./fs/list";
+import type { MenuController } from "./menu";
 import type { VolumeService } from "./volumes";
 
 // One handler per Source method. Every handler checks who is asking, parses
@@ -29,13 +35,14 @@ function fail(code: SourceErrorCode, message: string): IpcResult<never> {
 interface IpcDeps {
   volumes: VolumeService;
   favorites: FavoritesFileStore;
+  menu: MenuController;
   /** Is this URL the app's own page? */
   isAppUrl: (url: string) => boolean;
 }
 
-export function registerIpc({ volumes, favorites, isAppUrl }: IpcDeps): void {
+export function registerIpc({ volumes, favorites, menu, isAppUrl }: IpcDeps): void {
   /** Only the app's own top-level page may call in. */
-  const trusted = (event: IpcMainInvokeEvent): boolean => {
+  const trusted = (event: IpcMainInvokeEvent | IpcMainEvent): boolean => {
     const frame = event.senderFrame;
     return frame !== null && frame === event.sender.mainFrame && isAppUrl(frame.url);
   };
@@ -72,7 +79,49 @@ export function registerIpc({ volumes, favorites, isAppUrl }: IpcDeps): void {
     await volumes.list();
     const volume = volumes.find(dir.volumeId);
     if (!volume) throw new SourceError("offline", "This drive is no longer connected");
-    return listDirectory(resolveInVolume(volume.mountPath, dir.path), dir, opts);
+    return listDirectory(await resolveRealInVolume(volume.mountPath, dir.path), dir, opts);
+  });
+
+  /** The absolute path for a reference on a connected local drive. */
+  async function absolutePathOf(ref: EntryRef): Promise<string> {
+    if (ref.sourceId !== LOCAL_SOURCE_ID) throw new SourceError("invalid", "Not a local item");
+    await volumes.list();
+    const volume = volumes.find(ref.volumeId);
+    if (!volume) throw new SourceError("offline", "This drive is no longer connected");
+    return resolveRealInVolume(volume.mountPath, ref.path);
+  }
+
+  // Show in Explorer / Finder. A drive's top folder is opened; anything else is shown selected.
+  handle(IPC_CHANNELS.reveal, entryActionRequestSchema, entryActionResponseSchema, async (ref) => {
+    const absPath = await absolutePathOf(ref);
+    if (ref.path === "") {
+      if ((await shell.openPath(absPath)) !== "") {
+        throw new SourceError("notFound", "That drive couldn't be opened");
+      }
+      return true;
+    }
+    await fs.lstat(absPath).catch(() => {
+      throw new SourceError("notFound", "That item isn't there any more");
+    });
+    shell.showItemInFolder(absPath);
+    return true;
+  });
+
+  handle(
+    IPC_CHANNELS.copyPath,
+    entryActionRequestSchema,
+    entryActionResponseSchema,
+    async (ref) => {
+      clipboard.writeText(await absolutePathOf(ref));
+      return true;
+    },
+  );
+
+  // The page tells the menu what's on screen. No reply; a bad message is ignored.
+  ipcMain.on(IPC_CHANNELS.menuState, (event, raw: unknown) => {
+    if (!trusted(event)) return;
+    const parsed = menuStateSchema.safeParse(raw);
+    if (parsed.success) menu.setState(parsed.data);
   });
 
   handle(IPC_CHANNELS.getFavorites, null, getFavoritesResponseSchema, () => favorites.load());

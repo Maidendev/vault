@@ -1,4 +1,13 @@
-import type { Favorite, IpcResult, ListPage, ListRequest, Volume } from "@maiden-vault/core";
+import type {
+  EntryRef,
+  Favorite,
+  IpcResult,
+  ListPage,
+  ListRequest,
+  MenuCommand,
+  MenuState,
+  Volume,
+} from "@maiden-vault/core";
 
 /**
  * What the preload script puts on `window.vault`: the only door between the
@@ -15,4 +24,12 @@ export interface VaultBridge {
   setFavorites(favorites: Favorite[]): Promise<IpcResult<true>>;
   /** Fires when a drive is mounted, ejected or changes. Returns the unsubscribe. */
   onVolumesChanged(cb: () => void): () => void;
+  /** Show a file or folder in Explorer / Finder. */
+  reveal(ref: EntryRef): Promise<IpcResult<true>>;
+  /** Put the item's full path on the clipboard. */
+  copyPath(ref: EntryRef): Promise<IpcResult<true>>;
+  /** The person chose a menu item. Returns the unsubscribe. */
+  onMenuCommand(cb: (command: MenuCommand) => void): () => void;
+  /** Tell the menu bar what's on screen, so items grey out and tick. */
+  setMenuState(state: MenuState): void;
 }
