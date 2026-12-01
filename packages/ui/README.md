@@ -9,22 +9,35 @@ React components shared by the desktop app and the website. **Components only ta
 | `src/styles.css` | Tokens + Tailwind layers + base styles (13 px system type, focus ring, scrollbars). Apps import this once. |
 | `tailwind.preset.js` | Tailwind preset that maps every colour, font and radius to a token. |
 | `src/VaultApp.tsx` | The app: give it a `Source`. Holds browsing state (location, history, selection) and data fetching (TanStack Query). |
-| `src/shell/` | `AppShell` (top bar, 232 px sidebar, content, 340 px inspector; stacks below 1024 px), `TopBar`, `Sidebar`, `VolumeRow`, `Inspector`. |
-| `src/browse/` | `Breadcrumb`, `EntryGrid`, `useBrowser` (back / forward history). |
+| `src/shell/` | `AppShell` (top bar over the `Workspace`), `Workspace` (the Files area with panels docked around it; drag, resize, hide), `Splitter`, `TopBar`, `Sidebar`, `VolumeRow`, `PreviewPanel` (player and picture), `DetailsPanel`, `ContextMenu`. |
+| `src/browse/` | `Breadcrumb`, `EntryGrid` (virtualised grid and list), `Thumb`, `FilesToolbar` (size slider, panel toggles), `sizes.ts` (the slider's steps), `useBrowser` (back / forward history). |
+| `src/host.ts` | `VaultHost`: what a desktop shell adds (menu bar commands and state, show in file manager, copy path). Optional; the website has none. |
+| `src/storage.ts` | Remembered preferences (layout, thumbnail size) in browser storage, parsed on the way back in. |
 | `src/mock/MockSource.ts` | Sample drives and folders from the design canvas, for the website until `CloudSource` exists. |
 | `src/assets/` | Maiden logos, copied from `assets/brand/`. |
 
-## What's real and what's a placeholder (Phase 1, slice 1)
+## What's real and what's a placeholder
 
-- **Real:** drives in the sidebar with free space and usage bar; opening a drive; the grid
-  (name, kind, size); double-click or Enter to open a folder; breadcrumb; back and forward;
-  the inspector's Info for the selected item; "Load more" past 500 items.
+- **Real:** drives in the sidebar with free space and usage bar; opening a drive; a
+  virtualised grid or list (arrow keys, Home / End, Page Up / Down, Enter; the next page
+  loads as the end comes into view); breadcrumb; back and forward; Details for the selected
+  item.
+- **Pictures and preview:** a card shows the file's picture when its Source has one
+  (`Source.thumb`); the Preview panel plays video and audio the window can decode
+  (`Source.playable`) and shows images fitted (double-click for actual size). Anything it
+  can't play shows its picture and a plain message.
+- **Size slider:** far left is the list (names on one line each), far right is the biggest
+  cards; Ctrl + scroll too. Cards fill each row, and the columns follow the area's width, down
+  to one.
+- **Dockable panels:** Locations, Preview and Details can be dragged by their header to the
+  left, right, top or bottom edge (or moved from the "…" menu), resized, hidden and brought
+  back from the toggles in the Files header. The layout rules are in
+  `packages/core/src/layout.ts` (tested); `shell/Workspace.tsx` draws them.
 - **Also real:** Favorites (right-click a folder → Pin to Favorites; right-click a favorite
-  → Remove), kept by the `FavoritesStore` the app is given; and resizable side panels (drag
-  an inner edge, or focus it and use the arrow keys; double-click resets; widths are
-  remembered in browser storage). See `shell/ContextMenu.tsx` and `shell/ResizeHandle.tsx`.
+  → Remove), kept by the `FavoritesStore` the app is given; right-click any item for Show in
+  File Explorer and Copy Path when a `VaultHost` is given.
 - **Placeholder (disabled):** search, Batch rename, Review, Open in MaidenPlayer, the Notes
-  and QC tabs, Maiden Cloud, Collections. Thumbnails are kind icons.
+  and QC tabs, Maiden Cloud, Collections.
 
 ## Using it in an app
 

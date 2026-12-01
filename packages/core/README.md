@@ -12,6 +12,9 @@ types) both enforce it.
 | `src/rename/` | Batch-rename engine: template parser, name sanitiser, and `planRename`, which turns items + a rule into a plan. It never touches a disk. |
 | `src/paths.ts` | Volume-relative paths (forward slashes, `""` = volume root). |
 | `src/kinds.ts` | Kind from extension (Maiden's table plus documents), OS junk filter. |
+| `src/media-types.ts`, `media-url.ts`, `byte-range.ts` | What the window can show as it is (content types, "may play natively"), the `vault-media://` addresses for pictures and files, and HTTP `Range` parsing for seekable video. |
+| `src/layout.ts` | The panel layout: which edge each panel is docked to, dock sizes, hidden panels, and the moves between them. Parsed on the way back from storage. |
+| `src/update.ts` | The update feed's schema, version comparison, and what a feed means for the running version. |
 | `src/sort.ts` | Ordering and paging shared by every Source. |
 | `src/format.ts` | File sizes for the UI. |
 

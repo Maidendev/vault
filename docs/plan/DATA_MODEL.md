@@ -55,7 +55,8 @@ export const entrySchema = z.object({
 The Source interface names `ListOptions`, `ListPage`, `SearchQuery`, `ThumbSize`,
 `PlaybackPlan` and `ChangeEvent` without sketching them. First versions now live in
 `packages/core/src/schemas/listing.ts` and `search.ts`; the last three are placeholders
-until Phase 2. The desktop IPC contract (channel names, request and reply schemas, and the
+until Phase 2, except `ThumbSize`, which is now real: `small | medium | large | preview`
+(160, 320, 640 and 1,600 px on the longest side). The desktop IPC contract (channel names, request and reply schemas, and the
 `{ ok, value } | { ok: false, error: { code, message } }` envelope every reply uses) is in
 `schemas/ipc.ts`.
 

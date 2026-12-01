@@ -11,7 +11,11 @@ From the repo root:
 |---|---|
 | `npm run dev:desktop` | The app with hot reload for the window's page. Changes under `src/main` or `src/preload` need a restart. |
 | `npm run start:desktop` | Builds, then runs from the built files (strict CSP, `vault-app://` protocol), the way a shipped build loads. |
-| `npm run smoke:desktop` | Builds, opens the real window, opens a drive and a folder, goes back, and prints what it saw. Screenshots land in `apps/desktop/out/smoke/`. Set `VAULT_SMOKE_VOLUME="(F:)"` to pick the drive. |
+| `npm run smoke:desktop` | Builds, opens the real window, opens a drive and a folder, goes back, and prints what it saw. Screenshots land in `apps/desktop/out/smoke/`. Set `VAULT_SMOKE_VOLUME="(F:)"` to pick the drive, and `VAULT_SMOKE_OPEN="F:\Footage"` to also open a folder of media (read-only) and check thumbnails, video playback, image preview, the size slider, docking, a narrow window and the menu bar. |
+
+Other switches for an unpackaged build: `VAULT_DEBUG_MEDIA=1` logs each picture the app
+makes and how long it took; `VAULT_UPDATE_FEED=https://…` tries Check for Updates against a
+test feed.
 
 Installers (electron-builder, signing) aren't set up yet.
 
@@ -24,18 +28,33 @@ Installers (electron-builder, signing) aren't set up yet.
 | `src/main/ipc.ts` | One handler per Source method. Checks the caller is the app's own page, parses the request, parses the reply, returns errors as data. |
 | `src/main/volumes/` | Drives: `windows.ts` (PowerShell CIM queries), `posix.ts` (`systeminformation`), `parse.ts` (pure, tested), `service.ts` (cache + mount/eject watching). |
 | `src/main/fs/list.ts` | Paged folder listing: junk hidden, folders first, name / kind / size / dates. Read-only. |
+| `src/main/fs/locate.ts` | Which drive holds an absolute path (for File ▸ Open Folder). |
+| `src/main/media/protocol.ts` | The `vault-media://` protocol: files with byte ranges, and cached pictures. Read-only. |
+| `src/main/media/thumbnails.ts` | Makes and caches pictures: in-process for PNG / JPEG, QuickLook on macOS, otherwise ffmpeg. Four at a time. |
+| `src/main/media/ffmpeg.ts` | The bundled ffmpeg: one frame as a JPEG. Argument arrays only; `posterArgs` is tested. |
+| `src/main/menu.ts` | The native menu bar. Sends commands to the page; takes back what's on screen so items grey out and tick. |
+| `src/main/updater.ts` | Help ▸ Check for Updates: reads a JSON feed over HTTPS and offers the download page. |
 | `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
 | `src/main/smoke.ts` | The self-check behind `npm run smoke:desktop`. Never runs in a packaged app. |
-| `src/preload/index.ts` | Exposes `window.vault` (four members) through `contextBridge`. Sandboxed; bundled into one file. |
-| `src/renderer/` | Mounts the UI with `LocalSource`. |
+| `src/preload/index.ts` | Exposes `window.vault` (ten members) through `contextBridge`. Sandboxed; bundled into one file. |
+| `src/renderer/` | Mounts the UI with `LocalSource` (files, pictures, playable addresses) and `LocalHost` (menu bar, file manager). |
 | `src/shared/bridge.ts` | The type of `window.vault`. |
 
 ## Security
 
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, no `<webview>`.
-- The page can't navigate away from the app, open windows, or get any browser permission.
+- The page can't navigate away from the app, open windows, or get any browser permission
+  except full screen (the video player's button), and only for the app's own page.
 - Shipped CSP: `default-src 'none'; script-src 'self'; style-src 'self'; …` No inline
-  script. Development relaxes it for Vite's hot reload only.
+  script. `img-src` and `media-src` also allow `vault-media:`. Development relaxes the
+  policy for Vite's hot reload only.
+- `vault-media://` never takes a file path: only a drive id and volume-relative segments,
+  checked the same way as listings, and it refuses links, anything that isn't a plain file,
+  and any kind that isn't video, audio or image. It is read-only.
+- ffmpeg is the bundled binary, run with an argument array (the input is passed as
+  `file:<path>`), never through a shell.
+- Check for Updates talks only to an HTTPS feed address, sends nothing but the request, and
+  opens the download page only if its address is HTTPS.
 - Paths from the page are volume-relative. The main process resolves them against a drive
   it listed itself and refuses anything that would land outside it.
 - PowerShell is run by full path with fixed commands in an argument array; nothing from the
@@ -60,5 +79,11 @@ Installers (electron-builder, signing) aren't set up yet.
   Cloud-synced folders (Dropbox, OneDrive) are ordinary folders and are listed, although
   Windows flags them the same way; `fs/list.ts` tells the two apart with `lstat`.
 - Windows hidden / system attributes aren't read; only a list of known OS junk is hidden.
-- No image-sequence or IMF/DCP detection, catalog, thumbnails or virtualised grid yet.
+- No image-sequence or IMF/DCP detection or catalog yet.
+- Pictures: no ffprobe, hover-scrub or waveforms yet. A cloud-only placeholder (Dropbox
+  "online only") would be downloaded to draw its picture. HEVC and other codecs play only
+  where Chromium has a decoder; otherwise the preview shows the picture and says so.
+- Electron's `createThumbnailFromPath` is not used on Windows: it failed for every video.
+- `ffmpeg-static` is a GPL build; shipping it needs a licence decision before installers.
+- Update checking has no feed address yet (`UPDATE_FEED_URL` in `src/main/updater.ts`).
 - Eject isn't offered.

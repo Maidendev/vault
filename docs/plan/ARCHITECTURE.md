@@ -53,7 +53,7 @@ vault/
       tests/*.test.ts
     ui/                        React components shared by desktop and web
       src/tokens.css           Maiden dark theme tokens
-      src/shell/               AppShell, TopBar, Sidebar, Inspector
+      src/shell/               AppShell, Workspace (dockable panels), TopBar, Sidebar, PreviewPanel, DetailsPanel
       src/browse/              Grid, List, Filmstrip, Thumb, Breadcrumb, FilterChips
       src/player/              Player, Transport, Scrubber, NoteMarkers
       src/inspector/           InfoTab, NotesTab, QcTab, VersionsTab
@@ -100,7 +100,7 @@ interface Source {
   list(dir: EntryRef, opts: ListOptions): Promise<ListPage>;      // paged, sorted, filtered
   stat(ref: EntryRef): Promise<Entry>;
   probe(ref: EntryRef): Promise<MediaInfo>;                        // cached
-  thumb(ref: EntryRef, size: ThumbSize): Promise<string>;         // URL the UI can load
+  thumb(ref: EntryRef, size: ThumbSize): Promise<string>;         // URL the UI can load; size is small | medium | large | preview (160, 320, 640, 1,600 px)
   playable(ref: EntryRef): Promise<PlaybackPlan>;                 // native | proxy | stream | external
   search(q: SearchQuery): Promise<ListPage>;
   planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
@@ -122,7 +122,7 @@ journal entry first, then performs it.
 | `fs` | Paged directory listing with stat; hides OS junk (`.DS_Store`, `Thumbs.db`, `._*`); detects image sequences and IMF/DCP packages; never follows symlinks out of a volume without saying so. |
 | `catalog` | SQLite in the app's data folder: `entries` (path, volume, size, mtime, kind, fingerprint), `media` (probe JSON), `user_meta` (rating, label, keywords, custom), `collections`, `journal`, FTS5 index on names, keywords and notes. Catalog is a cache: deleting it loses nothing that isn't also in XMP or the cloud. |
 | `indexer` | Background crawl of watched roots with a work limiter (low priority, pauses on battery or during playback). |
-| `media` | ffprobe → `MediaInfo`; poster frame + 10-frame hover sprite; waveform PNG for audio; proxy (H.264, seekable) for clips Chromium can't play. Cache keyed by path + size + mtime, as MaidenPlayer does. |
+| `media` | ffprobe → `MediaInfo`; poster frame + 10-frame hover sprite; waveform PNG for audio; proxy (H.264, seekable) for clips Chromium can't play. Cache keyed by path + size + mtime, as MaidenPlayer does. **Built so far (1 Dec 2026):** the `vault-media://` protocol (files with byte ranges, cached pictures) and poster frames from `ffmpeg-static`; PNG and JPEG are shrunk in-process; macOS asks QuickLook. Electron's `createThumbnailFromPath` is not used on Windows: it failed for every video tried. |
 | `xmp` | Read and write `xmp:Rating`, `xmp:Label`, `dc:subject` in `<file>.xmp` sidecars. VERIFY the exact sidecar naming Bridge and Premiere expect per format before shipping. |
 | `journal` | Append-only log of every rename, move, copy and delete with before/after paths and fingerprints; undo replays it backwards. |
 | `bridges` | Maiden (HTTP to its local server), MaidenPlayer (`.maidenplaylist` + open), OS drag-out via `webContents.startDrag`. |

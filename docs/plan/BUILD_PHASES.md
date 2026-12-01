@@ -199,3 +199,73 @@ Update this list at the end of every session.
     use the arrow keys; double-click resets). Widths are remembered.
   - Checked by `npm run smoke:desktop`, which now right-clicks, pins, reads the saved file
     and drags a panel edge with real mouse events. 8 test files pass.
+- 2026-12-01 — Desktop UI pass (same branch; not committed yet). Desktop only; the website
+  gets the shared UI but no menu bar.
+  - **Thumbnails, and playing and viewing in the preview (pulls part of Phase 2 forward).**
+    Video cards show a real frame, image cards show the picture. Video and audio play in the
+    preview panel with seek and full screen; images show fitted, double-click for actual
+    size. Served to the page by a `vault-media://` protocol (read-only; checks the drive,
+    the path, "no links", and an allow-list of media kinds; HTTP Range so seeking works).
+    Pictures come from the bundled `ffmpeg-static` (one frame, 150–450 ms each on this
+    workstation), PNG and JPEG are shrunk in-process (20–56 ms), macOS also asks QuickLook.
+    Cached in the app's data folder by path + size + modified time; four at a time; pictures
+    nobody asked for in 30 days are deleted.
+  - **Why ffmpeg and not the system:** Electron's `createThumbnailFromPath` failed for every
+    video tried on Windows ("Failed to get thumbnail from local thumbnail cache reference").
+    ffmpeg also covers what the system never will (ProRes, DNxHR, MXF, HEVC).
+  - **Formats the preview can't play yet** (MXF, ProRes, DNxHR, AVI, WMV…, and any codec
+    Chromium lacks) show their picture and a plain message; the proxy is still Phase 2.
+  - **Size slider** in the Files header: far left is the list (file names, one line each,
+    columns drop as the area narrows), far right is 500 px cards; Ctrl + scroll and
+    View ▸ Larger / Smaller Thumbnails do the same. Remembered.
+  - **Virtualised grid and list** (`@tanstack/react-virtual`): only the rows on screen exist;
+    arrow keys, Home, End, Page Up and Down, Enter; next page loads as the end comes into view.
+  - **Dockable panels.** Locations, Preview and Details are panels with a header you grab and
+    drop on the left, right, top or bottom edge (drop zones light up; Esc cancels); the "…"
+    menu does the same without dragging; X hides, and three toggles in the Files header (and
+    View ▸ Panels, Ctrl+1/2/3) bring them back. Docks and the lines between stacked panels
+    resize; View ▸ Panels ▸ Reset Layout restores the default. The layout is remembered and
+    parsed on the way back in (a damaged one gives the default).
+  - **Narrow windows:** the window can now go down to 340 px wide; the old "stack below
+    1024 px" layout is gone. The Files area is never squeezed below 96 px, the docks give way
+    first, and a squeezed Files area shows one column. The top bar drops its placeholder
+    search and buttons in narrow windows.
+  - **Menu bar** (native): File (Open Folder, Pin, Show in File Explorer, Copy Path, Exit),
+    Edit, View (Refresh, thumbnail size, Thumbnails / List, Show Hidden Files, Panels,
+    Full Screen, dev tools when unpackaged), Go (Back, Forward, Enclosing Folder), Window,
+    Help (Check for Updates, About). Items grey out and tick from what's on screen.
+  - **Check for Updates:** reads a small JSON feed over HTTPS, compares versions, offers the
+    download page in the browser; never downloads or installs by itself. **No feed address is
+    set**, so today the dialog says update checking isn't set up for this build.
+    See `UPDATE_FEED_URL` in `apps/desktop/src/main/updater.ts`.
+  - **Checked** by `npm run smoke:desktop` with `VAULT_SMOKE_OPEN` pointing at a folder of
+    real footage on the workstation (all 18 video cards got a frame; a 59 s H.264 clip loaded,
+    played in real time, seeked to the middle and went full screen; a JPEG previewed at its
+    real size), a real-mouse drag of the preview under the files and back with Reset Layout,
+    the list view, the 380 px window (one column), and the menu bar's contents. 13 test files
+    pass (new: media URLs, byte ranges, layout, update versions, drive lookup, ffmpeg arguments).
+  - **Independent security review, fixed the same day:** (1) a junction or symlink in the
+    *middle* of a path could lead off the drive for pictures, files, listings, Show in File
+    Explorer and Copy Path — all now go through `resolveRealInVolume` (real path must stay
+    inside the drive; tested with a real junction); (2) ffmpeg runs with
+    `-protocol_whitelist file,pipe` (checked against a playlist file: refused); (3) PNG and
+    JPEG are only decoded in the app when their header says 40 megapixels or fewer, otherwise
+    ffmpeg does it outside the app; (4) a request already cancelled never opens the file;
+    (5) the update check refuses redirects, shares no cookies or cache, caps the feed size,
+    and refuses `user:password@` addresses; (6) the menu rebuilds at most about ten times a
+    second; (7) Windows names `CON`, `NUL.mp4`, trailing dots and spaces are refused.
+    **Left open on purpose:** a file swapped for a link between the check and the read (needs
+    write access to the drive); thumbnails of private images stay in the app's data folder for
+    30 days after a drive is ejected; the update feed isn't signed, so consider pinning its
+    host to a Maiden domain when the address is chosen.
+  - **Changed from the plan:** `ThumbSize` is now `small | medium | large | preview` (160, 320,
+    640 and 1,600 px); the old `list | grid | poster` were placeholders. `Inspector` became two
+    panels, Preview and Details. `BaseSource.thumb` and `.playable` declare their parameters.
+  - **Not done / open:** no ffprobe, hover-scrub, waveforms or audio artwork yet; HEVC plays
+    only where Chromium has a decoder; a thumbnail asks the file for one frame, so a
+    cloud-only placeholder (Dropbox "online only") would be downloaded to draw it — the
+    workstation's Dropbox sync is off, but guard this before wide use. `ffmpeg-static` is a
+    GPL build: shipping it inside a closed-source installer needs a licence decision (the plan
+    already chose it, as MaidenPlayer bundles it). Sort, filter chips, search, and "Open in
+    MaidenPlayer" are still placeholders. The Windows title-bar colour comes from the
+    system accent, not the app.
