@@ -153,3 +153,36 @@ Update this list at the end of every session.
 
 - 2026-11-26 — Plan, design canvas and this kit written. No code yet.
 - 2026-11-26 — Named Maiden Vault (was the working name Maiden Library).
+- 2026-12-01 — **Phase 0 done. Phase 1, slice 1 done (see the computer's drives).** Branch
+  `phase-0-scaffold`.
+  - **Phase 0 checks, all met:** `npm test` passes (6 test files: schemas, time, rename
+    engine, helpers, volume parsing, folder listing); the desktop window opens titled
+    "Maiden Vault" with the shell; the web app renders the same shell on `MockSource`.
+    `npm run typecheck`, `npm run lint` and `npm run format:check` are clean.
+  - **Built:** npm workspaces (`packages/core`, `packages/ui`, `apps/desktop`, `apps/web`,
+    `apps/mobile` README); every schema in DATA_MODEL.md; rational time and timecode ported
+    from Maiden; the rename engine with all eight listed test cases; tokens, Tailwind preset
+    and AppShell; Electron main + sandboxed preload + typed IPC bridge parsed on both sides.
+  - **Phase 1 slice 1:** drives listed with name, mount path, kind, total and free space;
+    sidebar "This computer" with the usage bar; clicking a drive lists its top folder
+    (names, kinds, sizes, no thumbnails); double-click or Enter opens a folder; breadcrumb,
+    back and forward follow; listings page at 500 items with "Load more".
+  - **Checked on a Windows 11 workstation with 9 drives** through `npm run smoke:desktop`
+    (built files, strict CSP) and its `--dev` mode: all drives listed, USB drives marked
+    external, a drive and a folder opened, Back returned, no console errors.
+  - **Not checked yet:** the mount / eject check (plug in a USB drive → appears within 3 s;
+    eject → gone, no crash) needs a person at the machine. macOS and Linux volume code has
+    never run on those systems (marked VERIFY). Network drives weren't present to test.
+  - **Changed from the plan** (docs updated to match): entry paths are relative to their
+    volume; `entrySchema.size` is nullable; the journal action `delete` is `trash`; the
+    Source interface gained `watchVolumes`; Windows drives are read with direct PowerShell
+    CIM queries instead of `systeminformation` (measured: over 3 s and USB drives reported
+    as internal); Maiden's seconds-based `fmtTimecode` and `exactRate` were not ported.
+  - **Skipped for later Phase 1 slices:** image sequences as one clip; IMF/DCP packages;
+    SQLite catalog and search; list view, sort control, filter chips; virtualised grid;
+    favorites; reveal in Finder/Explorer; reading Windows hidden / system attributes;
+    showing symlinks and junctions (left out and counted today); eject.
+  - **Open:** Maiden's `package.json` isn't in `reference/`, so versions match the Stack
+    table's majors only (`lucide-react` 1.85.0 is a guess). Electron 41 matches Maiden but
+    is outside Electron's supported window (latest is 45); move both apps up together.
+    Installers and signing (electron-builder) aren't set up.

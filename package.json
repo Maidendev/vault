@@ -1,0 +1,40 @@
+{
+  "name": "maiden-vault",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Maiden Vault — media browser and review companion to Maiden and MaidenPlayer.",
+  "author": "Maiden Media Solutions Inc.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:desktop": "npm run dev -w @maiden-vault/desktop",
+    "dev:web": "npm run dev -w @maiden-vault/web",
+    "build": "npm run build -w @maiden-vault/desktop && npm run build -w @maiden-vault/web",
+    "start:desktop": "npm run start -w @maiden-vault/desktop",
+    "smoke:desktop": "npm run smoke -w @maiden-vault/desktop",
+    "test": "node scripts/test.mjs",
+    "typecheck": "tsc -p packages/core && tsc -p packages/core/tests && tsc -p packages/ui && tsc -p apps/desktop && tsc -p apps/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "5.6.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

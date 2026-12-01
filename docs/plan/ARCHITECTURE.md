@@ -82,7 +82,7 @@ Match Maiden's versions where both use a package (from `PokitEncoder-Desk/packag
 | Desktop shell | Electron 41 (Maiden's major), electron-builder | appId `com.maidenmedia.vault` (new identity — pick once, never change). |
 | Local index | `better-sqlite3` with FTS5 | Native module: rebuild for Electron (`electron-builder install-app-deps`). |
 | Folder watching | `@parcel/watcher` | Native, handles very large trees better than chokidar. |
-| Volumes | `systeminformation` (`fsSize`, `blockDevices`) + OS mount events | VERIFY on Windows network drives. |
+| Volumes | Windows: direct `Win32_LogicalDisk` and bus-type queries through PowerShell. macOS, Linux: `systeminformation` (`fsSize`, `blockDevices`). Mounts noticed by a cheap one-second poll. | Changed 1 Dec 2026: on a 9-drive Windows workstation `systeminformation` took over 3 s and reported USB hard drives as internal. VERIFY the macOS and Linux path on real machines, and Windows network drives. |
 | Media | `ffmpeg-static`, `ffprobe-static` | As MaidenPlayer bundles them. Argument arrays only. |
 | Phone | Expo (current SDK), `expo-video`, `expo-file-system`, `expo-router` | EAS Build for store builds. |
 | Cloud | `@supabase/supabase-js`, `@aws-sdk/client-s3` + presigner on the server side | Never ship R2 keys to a client. |
@@ -96,6 +96,7 @@ Every Source implements the same contract (types from `packages/core`):
 interface Source {
   id: string;                       // "local", "cloud", "relay:<deviceId>"
   listVolumes(): Promise<Volume[]>;
+  watchVolumes(cb: () => void): Unsubscribe;                       // a drive was mounted or ejected (added in Phase 1)
   list(dir: EntryRef, opts: ListOptions): Promise<ListPage>;      // paged, sorted, filtered
   stat(ref: EntryRef): Promise<Entry>;
   probe(ref: EntryRef): Promise<MediaInfo>;                        // cached

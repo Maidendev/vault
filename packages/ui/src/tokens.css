@@ -1,0 +1,81 @@
+/*
+ * Maiden Vault design tokens — Maiden's dark theme.
+ *
+ * Copied from the `.dark` block of Maiden's client/src/index.css
+ * (reference/maiden/index.css), plus the Vault-only tokens listed in
+ * docs/plan/DESIGN.md "Tokens". Values are HSL triplets so Tailwind can add
+ * alpha: hsl(var(--primary) / 0.5).
+ *
+ * Dark ships first. Every colour in the UI reads a token, so the light theme
+ * (Maiden's `:root` block) can follow by redefining these under a class.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --background: 217 19% 9%; /* app background, content area */
+  --card: 217 30% 11%; /* top bar, inspector, cards */
+  --card-foreground: 240 5% 90%;
+  --card-border: 217 24% 16%; /* panel dividers */
+  --sidebar: 217 24% 13%;
+  --sidebar-foreground: 240 5% 90%;
+  --sidebar-border: 217 24% 16%;
+  --popover: 220 14% 16%;
+  --popover-foreground: 240 5% 90%;
+  --popover-border: 220 14% 20%;
+  --raised: 220 14% 16%; /* inputs, buttons, chips */
+  --muted: 220 14% 18%;
+  --accent: 220 14% 19%; /* hover */
+  --secondary: 220 14% 20%;
+
+  /* Text */
+  --foreground: 240 5% 90%;
+  --muted-foreground: 220 9% 66%; /* secondary text, labels */
+
+  /* Lines */
+  --border: 220 14% 24%; /* control borders */
+  --input: 220 14% 35%;
+  --ring: 258 90% 66%; /* focus ring */
+
+  /* Maiden purple */
+  --primary: 258 90% 58%; /* primary buttons, playhead progress */
+  --primary-foreground: 258 90% 98%;
+  --primary-border: 258 80% 52%;
+  --primary-text: 258 90% 78%; /* links and active labels on dark */
+  --selected: 258 42% 22%; /* selected sidebar item */
+  --selected-strong: 258 42% 25%; /* active chip */
+  --selected-foreground: 258 100% 93%;
+  --selected-track: 258 30% 30%;
+  --selected-bar: 258 90% 75%;
+
+  /* Usage bars */
+  --track: 220 14% 22%;
+  --bar: 220 9% 55%;
+
+  /* Status */
+  --success: 160 84% 39%;
+  --success-bg: 160 84% 20%; /* QC Pass */
+  --success-text: 160 80% 80%;
+  --warning: 43 96% 56%; /* note markers */
+  --warning-bg: 43 80% 24%; /* QC Warn */
+  --warning-text: 43 100% 82%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 72% 98%;
+  --error-bg: 0 65% 30%; /* QC Fail */
+  --error-text: 0 100% 88%;
+  --cloud: 210 80% 70%;
+
+  /* Shape */
+  --radius-control: 6px;
+  --radius-button: 8px;
+  --radius-card: 12px;
+
+  /* Type: system stack, mono for file names, paths and timecode */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --font-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", monospace;
+
+  /* Scrollbars in the app's own greys, not the OS white */
+  --scrollbar-track: #0e1016;
+  --scrollbar-thumb: #3a3f4b;
+  --scrollbar-thumb-hover: #4b515e;
+}

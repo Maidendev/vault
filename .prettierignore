@@ -1,0 +1,12 @@
+node_modules
+dist
+out
+release
+package-lock.json
+reference
+design
+docs
+assets
+Maiden Vault Designs
+CLAUDE.md
+README.md

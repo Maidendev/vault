@@ -1,0 +1,165 @@
+import {
+  SourceError,
+  compareEntries,
+  isHiddenName,
+  isJunkName,
+  isSafeSegment,
+  joinRelPath,
+  kindForName,
+  pageWindow,
+  relPathSegments,
+  type Entry,
+  type EntryKind,
+  type EntryRef,
+  type ListOptions,
+  type ListPage,
+} from "@maiden-vault/core";
+import type { Stats } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+// Reading folders. Read-only: nothing in this file changes a user's disk.
+//
+// Not here yet (later Phase 1 slices): image sequences shown as one clip,
+// IMF/DCP packages, the SQLite catalog. Symlinks and junctions are left out
+// and counted as skipped, so a listing never wanders off its volume.
+
+/**
+ * The absolute path for a volume-relative path, or a SourceError when the
+ * path would land outside the volume. The schema already refuses "..", this
+ * is the second lock.
+ */
+export function resolveInVolume(mountPath: string, relPath: string): string {
+  const segments = relPathSegments(relPath);
+  for (const segment of segments) {
+    // On Windows "C:" would switch drives and "name:stream" opens a data stream.
+    if (!isSafeSegment(segment) || (process.platform === "win32" && segment.includes(":"))) {
+      throw new SourceError("invalid", "That path isn't inside the drive");
+    }
+  }
+  const abs = path.join(mountPath, ...segments);
+  const back = path.relative(mountPath, abs);
+  if (back.startsWith("..") || path.isAbsolute(back)) {
+    throw new SourceError("invalid", "That path isn't inside the drive");
+  }
+  return abs;
+}
+
+function isoOrNull(date: Date): string | null {
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function toSourceError(e: unknown): SourceError {
+  if (e instanceof SourceError) return e;
+  const code = typeof e === "object" && e !== null && "code" in e ? String(e.code) : "";
+  if (code === "ENOENT") return new SourceError("notFound", "This folder isn't there any more");
+  if (code === "ENOTDIR") return new SourceError("notFound", "That isn't a folder");
+  if (code === "EACCES" || code === "EPERM") {
+    return new SourceError("denied", "You don't have permission to open this folder");
+  }
+  return new SourceError("internal", "This folder couldn't be read");
+}
+
+/** Runs `fn` over `items`, at most `limit` at a time, keeping order. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+interface Candidate {
+  name: string;
+  kind: EntryKind;
+  size: number | null;
+  mtime: string;
+  stats: Stats | null;
+}
+
+const STAT_CONCURRENCY = 32;
+
+/**
+ * One page of a folder: junk hidden, folders first, sorted, with name, kind,
+ * size and dates. Sorting by name or kind only stats the page it returns;
+ * sorting by size or date has to stat the whole folder first.
+ */
+export async function listDirectory(
+  absDir: string,
+  dir: EntryRef,
+  opts: ListOptions,
+): Promise<ListPage> {
+  let dirents;
+  try {
+    dirents = await fs.readdir(absDir, { withFileTypes: true });
+  } catch (e) {
+    throw toSourceError(e);
+  }
+
+  let skipped = 0;
+  let candidates: Candidate[] = [];
+  for (const dirent of dirents) {
+    const name = dirent.name;
+    if (isJunkName(name)) continue;
+    if (!opts.showHidden && isHiddenName(name)) continue;
+    const isFolder = dirent.isDirectory();
+    if (!isSafeSegment(name) || dirent.isSymbolicLink() || (!isFolder && !dirent.isFile())) {
+      skipped += 1;
+      continue;
+    }
+    const kind = kindForName(name, isFolder);
+    if (kind !== "folder" && opts.kinds !== null && !opts.kinds.includes(kind)) continue;
+    candidates.push({ name, kind, size: null, mtime: "", stats: null });
+  }
+
+  const stat = async (c: Candidate): Promise<Candidate | null> => {
+    try {
+      const stats = await fs.stat(path.join(absDir, c.name));
+      const mtime = isoOrNull(stats.mtime);
+      if (mtime === null) return null;
+      return { ...c, stats, mtime, size: c.kind === "folder" ? null : stats.size };
+    } catch {
+      // Gone since readdir, or no permission: leave it out and say so.
+      return null;
+    }
+  };
+  const statAll = async (list: Candidate[]) => {
+    const done = await mapLimit(list, STAT_CONCURRENCY, stat);
+    const kept = done.filter((c): c is Candidate => c !== null);
+    skipped += done.length - kept.length;
+    return kept;
+  };
+
+  const needsStatToSort = opts.sort.key === "size" || opts.sort.key === "mtime";
+  if (needsStatToSort) candidates = await statAll(candidates);
+  candidates.sort(compareEntries(opts.sort));
+
+  const total = candidates.length;
+  const { start, end, nextCursor } = pageWindow(total, opts.cursor, opts.limit);
+  let page = candidates.slice(start, end);
+  if (!needsStatToSort) page = await statAll(page);
+
+  const entries: Entry[] = page.map((c) => ({
+    ref: { sourceId: dir.sourceId, volumeId: dir.volumeId, path: joinRelPath(dir.path, c.name) },
+    name: c.name,
+    kind: c.kind,
+    size: c.size,
+    mtime: c.mtime,
+    ctime: c.stats && c.stats.birthtimeMs > 0 ? isoOrNull(c.stats.birthtime) : null,
+    fingerprint: null,
+    sequence: null,
+    package: null,
+    offline: false,
+  }));
+
+  return { dir, entries, nextCursor, total, skipped };
+}

@@ -33,12 +33,14 @@ export const volumeSchema = z.object({
 });
 
 export const ENTRY_KINDS = ["folder", "video", "audio", "image", "sequence", "caption", "package", "document", "other"] as const;
+// path is relative to the volume's mount point, forward slashes on every OS, "" = the volume's
+// top folder (decided 1 Dec 2026; see packages/core/src/paths.ts). No "..", no backslashes.
 export const entryRefSchema = z.object({ sourceId: z.string(), volumeId: z.string(), path: z.string() });
 export const entrySchema = z.object({
   ref: entryRefSchema,
   name: z.string(),
   kind: z.enum(ENTRY_KINDS),
-  size: z.number(),               // bytes; folders: null until counted
+  size: z.number().nullable(),    // bytes; folders: null until counted
   mtime: z.string(),              // ISO 8601
   ctime: z.string().nullable(),
   fingerprint: z.string().nullable(),
@@ -47,6 +49,15 @@ export const entrySchema = z.object({
   offline: z.boolean().default(false),
 });
 ```
+
+## Listing, search and IPC (added in Phase 0)
+
+The Source interface names `ListOptions`, `ListPage`, `SearchQuery`, `ThumbSize`,
+`PlaybackPlan` and `ChangeEvent` without sketching them. First versions now live in
+`packages/core/src/schemas/listing.ts` and `search.ts`; the last three are placeholders
+until Phase 2. The desktop IPC contract (channel names, request and reply schemas, and the
+`{ ok, value } | { ok: false, error: { code, message } }` envelope every reply uses) is in
+`schemas/ipc.ts`.
 
 ## Media info (from ffprobe, stored once per fingerprint)
 
@@ -202,7 +213,7 @@ export const organizePlanSchema = z.object({
 ```ts
 export const journalEntrySchema = z.object({
   id: z.string(), at: z.string(), by: z.string().nullable(),
-  action: z.enum(["rename", "move", "copy", "delete", "relink", "metaEdit"]),
+  action: z.enum(["rename", "move", "copy", "trash", "relink", "metaEdit"]),  // "trash" = moved to the OS trash; Vault never deletes
   ops: z.array(z.object({ from: entryRefSchema, to: entryRefSchema.nullable(), fingerprint: z.string().nullable() })),
   undoneAt: z.string().nullable(),
 });
