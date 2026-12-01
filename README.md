@@ -20,6 +20,7 @@ frame-accurate notes. Desktop (macOS, Windows), web, and phone (iOS, Android).
 |---|---|
 | [`CLAUDE.md`](CLAUDE.md) | Project rules. Claude Code reads them on every session. |
 | [`docs/plan/`](docs/plan/) | The plan: product spec, architecture, data model, design spec, integrations, build phases. |
+| [`design/`](design/) | **The designs, ready to view:** open `design/index.html` in a browser. Clickable pages and PNGs of all six screens. |
 | [`docs/plan/design/`](docs/plan/design/) | Source of the six design screens. |
 | [`assets/brand/`](assets/brand/) | Maiden logos with transparent backgrounds. |
 | [`reference/`](reference/) | Read-only copies of the Maiden and MaidenPlayer files the plan depends on. |

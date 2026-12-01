@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maiden Vault — Browser</title>
+<style>
+body{margin:0;background:hsl(217 19% 9%)}
+a{color:hsl(258 90% 78%)}a:hover{color:hsl(258 100% 88%)}
+button{font:inherit;color:inherit}
+input{font:inherit}
+
+</style>
+</head>
+<body>
+<div id="dc-root"></div>
+<template id="dc-template">
+<div style="min-height: 900px; background: hsl(217 19% 9%); color: hsl(240 5% 90%); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, sans-serif; font-size: 13px; display: flex; flex-direction: column">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 10px 16px; background: hsl(217 30% 11%); border-bottom: 1px solid hsl(217 24% 16%)">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <img src="../assets/maiden-lockup.png" alt="Maiden" style="height: 22px; width: auto; display: block">
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: hsl(258 90% 78%); padding: 3px 8px; border: 1px solid hsl(258 60% 40%); border-radius: 4px">Vault</span>
+    </div>
+    <div style="display: flex; gap: 4px">
+      <button aria-label="Back" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></button>
+      <button aria-label="Forward" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button>
+    </div>
+    <nav aria-label="Path" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: hsl(220 9% 66%); flex: 1 1 320px; min-width: 0">
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="13" width="20" height="8" rx="2"></rect><path d="M6 17h.01M5 13l2-8h10l2 8"></path></svg>RAID_01</span>
+      <span aria-hidden="true">›</span><span>Harbor Lights</span>
+      <span aria-hidden="true">›</span><span>02_Dailies</span>
+      <span aria-hidden="true">›</span><span style="color: hsl(240 5% 90%); font-weight: 600">Day 03</span>
+    </nav>
+    <label style="display: flex; align-items: center; gap: 8px; background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); border-radius: 8px; padding: 0 10px; height: 32px; flex: 0 1 280px; min-width: 180px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input type="search" aria-label="Search" placeholder="Search names, notes, metadata" style="background: transparent; border: 0; outline: none; color: hsl(240 5% 90%); width: 100%; font-size: 13px">
+    </label>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <a href="04-batch-rename.html" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); color: hsl(240 5% 90%); text-decoration: none; display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"></path></svg>Batch rename</a>
+      <a href="02-review.html" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); color: hsl(240 5% 90%); text-decoration: none; display: flex; align-items: center; gap: 6px">Review</a>
+      <button style="height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid hsl(258 80% 52%); background: hsl(258 90% 58%); color: hsl(258 90% 98%); cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"></path></svg>Open in MaidenPlayer</button>
+    </div>
+  </header>
+
+  <div style="display: flex; flex-wrap: wrap; flex: 1 1 auto; align-items: stretch">
+
+    <aside aria-label="Locations" style="flex: 1 1 232px; max-width: 100%; background: hsl(217 24% 13%); border-right: 1px solid hsl(217 24% 16%); padding: 14px 10px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: hsl(220 9% 66%); padding: 0 8px 6px">Favorites</div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>Dailies Inbox<span style="margin-left: auto; font-size: 11px; color: hsl(258 90% 78%)">12 new</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>Deliverables</div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Downloads</div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: hsl(220 9% 66%); padding: 0 8px 6px">This computer</div>
+        <div style="display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-radius: 6px">
+          <div style="display: flex; align-items: center; gap: 8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="13" width="20" height="8" rx="2"></rect><path d="M6 17h.01M5 13l2-8h10l2 8"></path></svg>Macintosh HD<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">412 GB free</span></div>
+          <div style="height: 3px; border-radius: 2px; background: hsl(220 14% 22%)"><div style="width: 80%; height: 3px; border-radius: 2px; background: hsl(220 9% 55%)"></div></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-radius: 6px; background: hsl(258 42% 22%); color: hsl(258 100% 93%)">
+          <div style="display: flex; align-items: center; gap: 8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="13" width="20" height="8" rx="2"></rect><path d="M6 17h.01M5 13l2-8h10l2 8"></path></svg>RAID_01<span style="margin-left: auto; font-size: 11px">3.1 TB free</span></div>
+          <div style="height: 3px; border-radius: 2px; background: hsl(258 30% 30%)"><div style="width: 61%; height: 3px; border-radius: 2px; background: hsl(258 90% 75%)"></div></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-radius: 6px">
+          <div style="display: flex; align-items: center; gap: 8px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"></rect><path d="M10 7h4"></path></svg>Shuttle_A<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">USB · eject</span></div>
+          <div style="height: 3px; border-radius: 2px; background: hsl(220 14% 22%)"><div style="width: 34%; height: 3px; border-radius: 2px; background: hsl(220 9% 55%)"></div></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(220 9% 66%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"></rect><rect x="3" y="14" width="18" height="6" rx="1"></rect></svg>nas-edit / Media</div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: hsl(220 9% 66%); padding: 0 8px 6px">Maiden Cloud</div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(210 80% 70%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 18a5 5 0 01-.6-9.96A6 6 0 0118 9a4.5 4.5 0 01-.5 9z"></path></svg>Harbor Lights<span style="margin-left: auto; font-size: 11px; color: hsl(160 70% 55%)">synced</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="hsl(210 80% 70%)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 18a5 5 0 01-.6-9.96A6 6 0 0118 9a4.5 4.5 0 01-.5 9z"></path></svg>Spring Promo</div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <div style="font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: hsl(220 9% 66%); padding: 0 8px 6px">Collections</div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px"><span style="width: 8px; height: 8px; border-radius: 2px; background: hsl(258 90% 66%)"></span>Day 03 selects<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">18</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid hsl(0 85% 68%)"></span>QC failed<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">2</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid hsl(43 96% 62%)"></span>Needs review<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">7</span></div>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 6px 8px"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid hsl(220 9% 66%)"></span>Unrated<span style="margin-left: auto; font-size: 11px; color: hsl(220 9% 66%)">31</span></div>
+      </div>
+    </aside>
+
+    <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: hsl(217 19% 9%)">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid hsl(217 24% 16%)">
+        <div style="display: flex; flex-direction: column; gap: 2px; margin-right: 8px">
+          <h1 style="margin: 0; font-size: 17px; font-weight: 700">Day 03</h1>
+          <div style="font-size: 12px; color: hsl(220 9% 66%)">12 items · 612 GB · linked to project Harbor Lights</div>
+        </div>
+        <div role="group" aria-label="Filter by kind" style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span style="padding: 4px 10px; border-radius: 999px; background: hsl(258 42% 25%); color: hsl(258 100% 93%); font-size: 12px">All</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(220 14% 24%); font-size: 12px; color: hsl(220 9% 75%)">Video</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(220 14% 24%); font-size: 12px; color: hsl(220 9% 75%)">Audio</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(220 14% 24%); font-size: 12px; color: hsl(220 9% 75%)">Packages</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(220 14% 24%); font-size: 12px; color: hsl(220 9% 75%)">Captions</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid hsl(0 60% 40%); font-size: 12px; color: hsl(0 85% 72%)">QC failed</span>
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 8px; align-items: center">
+          <span style="font-size: 12px; color: hsl(220 9% 66%)">Sort: Name</span>
+          <div role="group" aria-label="View" style="display: flex; border: 1px solid hsl(220 14% 24%); border-radius: 8px; overflow: hidden">
+            <button onClick="{{ setGrid }}" aria-label="Grid view" style="width: 32px; height: 28px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; {{ gridBtn }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg></button>
+            <button onClick="{{ setList }}" aria-label="List view" style="width: 32px; height: 28px; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; {{ listBtn }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <template data-if="{{ isGrid }}">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); gap: 16px; padding: 18px">
+          <template data-for="{{ items }}" data-as="it">
+            <button onClick="{{ it.pick }}" style="text-align: left; padding: 0; border-radius: 10px; background: hsl(217 30% 11%); cursor: pointer; overflow: hidden; display: flex; flex-direction: column; {{ it.ring }}">
+              <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; background: {{ it.bg }}; display: flex; align-items: center; justify-content: center">
+                <template data-if="{{ it.isAudio }}">
+                  <div aria-hidden="true" style="display: flex; align-items: center; gap: 2px; height: 60%">
+                    <template data-for="{{ wave }}" data-as="w"><span style="width: 3px; border-radius: 2px; background: hsl(200 80% 62%); height: {{ w }}%"></span></template>
+                  </div>
+                </template>
+                <template data-if="{{ it.isCaption }}">
+                  <div aria-hidden="true" style="display: flex; flex-direction: column; gap: 5px; align-items: center; font-family: 'SF Mono', Monaco, monospace; font-size: 10px; color: hsl(220 9% 75%)">
+                    <span>00:01:12:04 → 00:01:14:20</span>
+                    <span style="background: hsl(0 0% 0% / .6); color: #fff; padding: 2px 6px; font-family: -apple-system, sans-serif; font-size: 11px">[waves crashing]</span>
+                  </div>
+                </template>
+                <template data-if="{{ it.isPackage }}">
+                  <div aria-hidden="true" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: hsl(258 100% 90%)">
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><path d="M12 13v8"></path></svg>
+                    <span style="font-size: 11px; font-weight: 700; letter-spacing: .1em">{{ it.codec }}</span>
+                  </div>
+                </template>
+                <span style="position: absolute; top: 7px; left: 7px; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: hsl(0 0% 0% / .62); color: #fff">{{ it.tag }}</span>
+                <template data-if="{{ it.hasQc }}">
+                  <span style="position: absolute; top: 7px; right: 7px; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; {{ it.qcStyle }}">QC {{ it.qc }}</span>
+                </template>
+                <span style="position: absolute; bottom: 7px; right: 7px; font-family: 'SF Mono', Monaco, monospace; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: hsl(0 0% 0% / .62); color: #fff">{{ it.dur }}</span>
+              </div>
+              <div style="padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 5px; width: 100%; box-sizing: border-box">
+                <div style="font-family: 'SF Mono', Monaco, monospace; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ it.name }}</div>
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: hsl(220 9% 66%)">
+                  <span style="letter-spacing: 1px"><span style="color: hsl(43 96% 62%)">{{ it.starsOn }}</span><span style="color: hsl(220 14% 32%)">{{ it.starsOff }}</span></span>
+                  <span style="width: 8px; height: 8px; border-radius: 50%; background: {{ it.label }}"></span>
+                  <span style="margin-left: auto">{{ it.notesText }}</span>
+                </div>
+              </div>
+            </button>
+          </template>
+        </div>
+      </template>
+
+      <template data-if="{{ isList }}">
+        <div style="padding: 10px 18px; overflow-x: auto">
+          <table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 12px">
+            <thead>
+              <tr style="text-align: left; color: hsl(220 9% 66%)">
+                <th style="padding: 8px; font-weight: 600">Name</th><th style="padding: 8px; font-weight: 600">Codec</th><th style="padding: 8px; font-weight: 600">Resolution</th><th style="padding: 8px; font-weight: 600">Duration</th><th style="padding: 8px; font-weight: 600">Size</th><th style="padding: 8px; font-weight: 600">Rating</th><th style="padding: 8px; font-weight: 600">QC</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template data-for="{{ items }}" data-as="it">
+                <tr onClick="{{ it.pick }}" style="border-top: 1px solid hsl(217 24% 16%); cursor: pointer; {{ it.rowBg }}">
+                  <td style="padding: 7px 8px"><span style="display: flex; align-items: center; gap: 10px"><span style="width: 48px; height: 27px; border-radius: 3px; background: {{ it.bg }}; flex: none"></span><span style="font-family: 'SF Mono', Monaco, monospace">{{ it.name }}</span></span></td>
+                  <td style="padding: 7px 8px">{{ it.codec }}</td><td style="padding: 7px 8px">{{ it.res }}</td><td style="padding: 7px 8px; font-family: 'SF Mono', Monaco, monospace">{{ it.dur }}</td><td style="padding: 7px 8px">{{ it.size }}</td>
+                  <td style="padding: 7px 8px; color: hsl(43 96% 62%)">{{ it.starsOn }}</td>
+                  <td style="padding: 7px 8px">{{ it.qc }}</td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </template>
+
+      <div style="margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid hsl(217 24% 16%); font-size: 12px; color: hsl(220 9% 66%)">
+        <span>1 of 12 selected · drag onto Maiden, MaidenPlayer or any app</span>
+        <label style="margin-left: auto; display: flex; align-items: center; gap: 8px">Thumbnail size <input type="range" min="1" max="5" value="3" style="accent-color: hsl(258 90% 66%)"></label>
+      </div>
+    </main>
+
+    <aside aria-label="Preview and details" style="flex: 1 1 340px; max-width: 100%; background: hsl(217 30% 11%); border-left: 1px solid hsl(217 24% 16%); display: flex; flex-direction: column; box-sizing: border-box">
+      <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; background: {{ cur.bg }}">
+        <div style="position: absolute; top: 8px; left: 10px; font-family: 'SF Mono', Monaco, monospace; font-size: 12px; color: #fff; background: hsl(0 0% 0% / .55); padding: 2px 6px; border-radius: 4px">01:00:12:08</div>
+        <div style="position: absolute; top: 8px; right: 10px; font-size: 11px; color: #fff; background: hsl(0 0% 0% / .55); padding: 2px 6px; border-radius: 4px">{{ cur.fps }} fps</div>
+      </div>
+      <div style="padding: 10px 14px 4px; display: flex; flex-direction: column; gap: 8px">
+        <div style="position: relative; height: 18px; display: flex; align-items: center">
+          <div style="height: 4px; width: 100%; border-radius: 2px; background: hsl(220 14% 22%)"></div>
+          <div style="position: absolute; left: 0; height: 4px; width: 9%; border-radius: 2px; background: hsl(258 90% 66%)"></div>
+          <template data-for="{{ markers }}" data-as="m"><span style="position: absolute; top: 0; left: {{ m }}%; width: 3px; height: 8px; border-radius: 1px; background: hsl(43 96% 62%)"></span></template>
+          <span style="position: absolute; left: 9%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #fff"></span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: center; gap: 6px">
+          <button aria-label="Previous frame" style="width: 34px; height: 30px; border: 0; border-radius: 6px; background: hsl(220 14% 18%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+          <button aria-label="Play" style="width: 42px; height: 34px; border: 0; border-radius: 8px; background: hsl(258 90% 58%); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"></path></svg></button>
+          <button aria-label="Next frame" style="width: 34px; height: 30px; border: 0; border-radius: 6px; background: hsl(220 14% 18%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+          <button aria-label="Loop" style="width: 34px; height: 30px; border: 0; border-radius: 6px; background: hsl(220 14% 18%); cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"></path></svg></button>
+        </div>
+      </div>
+
+      <div style="padding: 8px 14px 0">
+        <div style="font-family: 'SF Mono', Monaco, monospace; font-size: 13px; font-weight: 600; word-break: break-all">{{ cur.name }}</div>
+      </div>
+
+      <div role="tablist" aria-label="Details" style="display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 1px solid hsl(217 24% 16%)">
+        <button role="tab" onClick="{{ tabInfo }}" style="padding: 8px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ infoTab }}">Info</button>
+        <button role="tab" onClick="{{ tabNotes }}" style="padding: 8px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ notesTab }}">Notes ({{ cur.notes }})</button>
+        <button role="tab" onClick="{{ tabQc }}" style="padding: 8px 10px; border: 0; background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; {{ qcTab }}">QC</button>
+      </div>
+
+      <template data-if="{{ showInfo }}">
+        <dl style="margin: 0; padding: 12px 14px; display: grid; grid-template-columns: 112px 1fr; gap: 7px 10px; font-size: 12px">
+          <dt style="color: hsl(220 9% 66%)">Codec</dt><dd style="margin: 0">{{ cur.codec }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Resolution</dt><dd style="margin: 0">{{ cur.res }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Frame rate</dt><dd style="margin: 0">{{ cur.fps }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Duration</dt><dd style="margin: 0; font-family: 'SF Mono', Monaco, monospace">{{ cur.dur }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Start TC</dt><dd style="margin: 0; font-family: 'SF Mono', Monaco, monospace">01:00:00:00</dd>
+          <dt style="color: hsl(220 9% 66%)">Colour</dt><dd style="margin: 0">{{ cur.color }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Audio</dt><dd style="margin: 0">{{ cur.audio }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Camera</dt><dd style="margin: 0">{{ cur.camera }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Size</dt><dd style="margin: 0">{{ cur.size }}</dd>
+          <dt style="color: hsl(220 9% 66%)">Project</dt><dd style="margin: 0"><a href="03-projects.html">Harbor Lights</a> · 02_Dailies</dd>
+          <dt style="color: hsl(220 9% 66%)">Keywords</dt>
+          <dd style="margin: 0; display: flex; gap: 5px; flex-wrap: wrap"><span style="padding: 2px 8px; border-radius: 999px; background: hsl(220 14% 18%)">harbor</span><span style="padding: 2px 8px; border-radius: 999px; background: hsl(220 14% 18%)">dusk</span><span style="padding: 2px 8px; border-radius: 999px; background: hsl(220 14% 18%)">wide</span><span style="padding: 2px 8px; border-radius: 999px; border: 1px dashed hsl(220 14% 30%); color: hsl(220 9% 66%)">+ add</span></dd>
+        </dl>
+      </template>
+
+      <template data-if="{{ showNotes }}">
+        <div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 50%; background: hsl(258 60% 40%); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex: none">JR</span><div style="display: flex; flex-direction: column; gap: 3px"><div style="font-size: 11px; color: hsl(220 9% 66%)"><span style="font-family: 'SF Mono', Monaco, monospace; color: hsl(43 96% 62%)">01:00:12:08</span> · Director · 2h</div><div>Love this take. Use from the boat entering frame.</div></div></div>
+          <div style="display: flex; gap: 10px"><span style="width: 26px; height: 26px; border-radius: 50%; background: hsl(200 60% 35%); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex: none">MK</span><div style="display: flex; flex-direction: column; gap: 3px"><div style="font-size: 11px; color: hsl(220 9% 66%)"><span style="font-family: 'SF Mono', Monaco, monospace; color: hsl(43 96% 62%)">01:01:40:02</span> · Editor · 1h</div><div>Focus buzz here, flag for the colourist.</div></div></div>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: hsl(220 9% 66%)">Note at 01:00:12:08<textarea rows="2" placeholder="Add a note on this frame" style="background: hsl(220 14% 16%); border: 1px solid hsl(220 14% 24%); border-radius: 8px; color: hsl(240 5% 90%); padding: 8px; font: inherit; font-size: 12px; resize: none"></textarea></label>
+        </div>
+      </template>
+
+      <template data-if="{{ showQc }}">
+        <div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12px">
+          <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; {{ cur.qcStyle }}">QC {{ cur.qcLabel }}</span><span>Report v3 · Netflix spec · 26 Nov</span></div>
+          <div style="color: hsl(220 9% 66%)">2 warnings, 0 errors. Opened from Maiden QC; the report stays linked to this file when it moves.</div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 6px; background: hsl(220 14% 15%)"><span style="width: 6px; height: 6px; border-radius: 50%; background: hsl(43 96% 56%)"></span><span style="font-family: 'SF Mono', Monaco, monospace; color: hsl(220 9% 66%)">01:00:44:11</span>Loudness short-term peak</div>
+            <div style="display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 6px; background: hsl(220 14% 15%)"><span style="width: 6px; height: 6px; border-radius: 50%; background: hsl(43 96% 56%)"></span><span style="font-family: 'SF Mono', Monaco, monospace; color: hsl(220 9% 66%)">01:01:40:02</span>Soft focus</div>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap"><button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer">Open report PDF</button><button style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid hsl(220 14% 24%); background: hsl(220 14% 16%); cursor: pointer">Re-run in Maiden QC</button></div>
+        </div>
+      </template>
+    </aside>
+  </div>
+</div>
+</template>
+<script src="runtime.js"></script>
+<script>
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 0, view: 'grid', tab: 'info' };
+  }
+  renderVals() {
+    const clips = [
+      { name: 'A003_C012_0412XY.mov', tag: 'ProRes 4444 XQ', codec: 'Apple ProRes 4444 XQ', res: '4096 × 2160', fps: '23.976', dur: '00:02:14:06', size: '18.4 GB', qc: 'Pass', stars: 4, label: 'hsl(160 70% 45%)', notes: 3, color: 'Rec.709 · ARRI LogC4 source', audio: '8 ch · 48 kHz · 24-bit', camera: 'ARRI Alexa 35', bg: 'linear-gradient(180deg,#1d2b45 0%,#3e5a7a 45%,#c48a52 62%,#2a2018 100%)', kind: 'video', markers: [9, 40, 74] },
+      { name: 'A003_C013_0412KB.mov', tag: 'ProRes 4444 XQ', codec: 'Apple ProRes 4444 XQ', res: '4096 × 2160', fps: '23.976', dur: '00:01:02:11', size: '8.6 GB', qc: 'Warn', stars: 3, label: 'hsl(43 96% 56%)', notes: 1, color: 'Rec.709', audio: '8 ch · 48 kHz · 24-bit', camera: 'ARRI Alexa 35', bg: 'linear-gradient(160deg,#0f1a2a 0%,#24405e 50%,#e0a36a 72%,#1a1410 100%)', kind: 'video', markers: [55] },
+      { name: 'B002_C004_0412RT.mxf', tag: 'DNxHR HQX', codec: 'Avid DNxHR HQX', res: '3840 × 2160', fps: '23.976', dur: '00:00:48:20', size: '5.1 GB', qc: 'Pass', stars: 2, label: 'hsl(220 9% 45%)', notes: 0, color: 'Rec.709', audio: '4 ch · 48 kHz · 24-bit', camera: 'Sony Venice 2', bg: 'linear-gradient(180deg,#2c3a2e 0%,#5d7356 50%,#1c241c 100%)', kind: 'video', markers: [] },
+      { name: 'B002_C005_0412RT.mxf', tag: 'DNxHR HQX', codec: 'Avid DNxHR HQX', res: '3840 × 2160', fps: '23.976', dur: '00:01:31:00', size: '9.7 GB', qc: '', stars: 0, label: 'transparent', notes: 0, color: 'Rec.709', audio: '4 ch · 48 kHz · 24-bit', camera: 'Sony Venice 2', bg: 'linear-gradient(180deg,#383a44 0%,#6b6f7d 50%,#242630 100%)', kind: 'video', markers: [] },
+      { name: 'HL_Trailer_v07_IMF', tag: 'Package', codec: 'IMF', res: '3840 × 2160', fps: '23.976', dur: '00:02:30:00', size: '41 GB', qc: 'Fail', stars: 0, label: 'hsl(0 72% 55%)', notes: 4, color: 'Dolby Vision · P3-D65 PQ', audio: 'Atmos ADM + 5.1', camera: '—', bg: 'linear-gradient(135deg,#1e1b3a,#2d2560)', kind: 'package', markers: [20, 22, 61, 88] },
+      { name: 'HL_Reel2_DCP', tag: 'Package', codec: 'DCP', res: '1998 × 1080 Flat', fps: '24', dur: '00:19:42:12', size: '96 GB', qc: 'Pass', stars: 0, label: 'transparent', notes: 0, color: 'X′Y′Z′', audio: '5.1 · 48 kHz', camera: '—', bg: 'linear-gradient(135deg,#1b2440,#28365f)', kind: 'package', markers: [] },
+      { name: 'HL_Mix_5.1_v3.wav', tag: 'WAV 5.1', codec: 'PCM 24-bit', res: '—', fps: '—', dur: '00:02:30:00', size: '1.3 GB', qc: 'Pass', stars: 0, label: 'transparent', notes: 2, color: '—', audio: '6 ch · 48 kHz · −24.1 LKFS', camera: '—', bg: '#151a25', kind: 'audio', markers: [30, 66] },
+      { name: 'HL_EN_SDH.srt', tag: 'SRT', codec: 'SubRip · SDH', res: '—', fps: '23.976', dur: '00:02:30:00', size: '24 KB', qc: 'Warn', stars: 0, label: 'transparent', notes: 0, color: '—', audio: '—', camera: '—', bg: '#151a25', kind: 'caption', markers: [] },
+      { name: 'A004_C001_0412MN.mov', tag: 'ProRes 422 HQ', codec: 'Apple ProRes 422 HQ', res: '3840 × 2160', fps: '23.976', dur: '00:00:36:14', size: '3.2 GB', qc: '', stars: 5, label: 'hsl(160 70% 45%)', notes: 0, color: 'Rec.709', audio: '2 ch · 48 kHz · 24-bit', camera: 'ARRI Alexa 35', bg: 'linear-gradient(180deg,#0e1420 0%,#1f3550 60%,#0b0f18 100%)', kind: 'video', markers: [] },
+      { name: 'HL_Poster_Key_v2.tif', tag: 'TIFF', codec: 'TIFF 16-bit', res: '5400 × 8000', fps: '—', dur: 'still', size: '247 MB', qc: '', stars: 4, label: 'hsl(258 90% 66%)', notes: 1, color: 'Adobe RGB', audio: '—', camera: '—', bg: 'linear-gradient(200deg,#3a1f3d 0%,#8a4b6a 50%,#f0b27a 100%)', kind: 'image', markers: [] },
+      { name: 'A004_C002_0412MN.mov', tag: 'ProRes 422 HQ', codec: 'Apple ProRes 422 HQ', res: '3840 × 2160', fps: '23.976', dur: '00:01:12:03', size: '6.3 GB', qc: '', stars: 0, label: 'transparent', notes: 0, color: 'Rec.709', audio: '2 ch · 48 kHz · 24-bit', camera: 'ARRI Alexa 35', bg: 'linear-gradient(180deg,#22303f 0%,#4f6a80 55%,#1a222b 100%)', kind: 'video', markers: [] },
+      { name: 'HL_Spot30_H264.mp4', tag: 'H.264', codec: 'H.264 High', res: '1920 × 1080', fps: '29.97', dur: '00:00:30:00', size: '84 MB', qc: 'Pass', stars: 3, label: 'transparent', notes: 0, color: 'Rec.709', audio: '2 ch · 48 kHz · AAC', camera: '—', bg: 'linear-gradient(180deg,#402a1f 0%,#a2643c 50%,#2b1a12 100%)', kind: 'video', markers: [] }
+    ];
+    const qcStyles = {
+      Pass: 'background: hsl(160 84% 20%); color: hsl(160 80% 80%)',
+      Warn: 'background: hsl(43 80% 24%); color: hsl(43 100% 82%)',
+      Fail: 'background: hsl(0 65% 30%); color: hsl(0 100% 88%)',
+      '': 'background: hsl(220 14% 22%); color: hsl(220 9% 80%)'
+    };
+    const sel = this.state.sel;
+    const items = clips.map((c, i) => ({
+      ...c,
+      pick: () => this.setState({ sel: i }),
+      ring: i === sel ? 'border: 2px solid hsl(258 90% 66%)' : 'border: 2px solid hsl(217 24% 16%)',
+      rowBg: i === sel ? 'background: hsl(258 42% 18%)' : '',
+      qcStyle: qcStyles[c.qc],
+      qcLabel: c.qc || 'not run',
+      hasQc: c.qc !== '',
+      starsOn: '★'.repeat(c.stars),
+      starsOff: '★'.repeat(5 - c.stars),
+      notesText: c.notes ? c.notes + (c.notes === 1 ? ' note' : ' notes') : '',
+      isAudio: c.kind === 'audio',
+      isCaption: c.kind === 'caption',
+      isPackage: c.kind === 'package'
+    }));
+    const cur = items[sel];
+    const view = this.state.view;
+    const tab = this.state.tab;
+    const on = 'background: hsl(258 42% 25%); color: hsl(258 100% 93%)';
+    const off = 'background: hsl(220 14% 16%); color: hsl(220 9% 75%)';
+    const tOn = 'color: hsl(240 5% 95%); box-shadow: inset 0 -2px 0 hsl(258 90% 66%)';
+    const tOff = 'color: hsl(220 9% 66%)';
+    return {
+      items,
+      cur,
+      markers: cur.markers,
+      wave: [30, 55, 80, 45, 92, 60, 35, 70, 88, 52, 40, 76, 95, 58, 33, 64, 85, 47, 72, 90, 50, 38, 68, 82, 44, 60, 36, 26],
+      isGrid: view === 'grid',
+      isList: view === 'list',
+      gridBtn: view === 'grid' ? on : off,
+      listBtn: view === 'list' ? on : off,
+      setGrid: () => this.setState({ view: 'grid' }),
+      setList: () => this.setState({ view: 'list' }),
+      showInfo: tab === 'info',
+      showNotes: tab === 'notes',
+      showQc: tab === 'qc',
+      infoTab: tab === 'info' ? tOn : tOff,
+      notesTab: tab === 'notes' ? tOn : tOff,
+      qcTab: tab === 'qc' ? tOn : tOff,
+      tabInfo: () => this.setState({ tab: 'info' }),
+      tabNotes: () => this.setState({ tab: 'notes' }),
+      tabQc: () => this.setState({ tab: 'qc' })
+    };
+  }
+}
+
+window.__dcBoot(Component);
+</script>
+</body>
+</html>
