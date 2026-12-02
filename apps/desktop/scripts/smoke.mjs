@@ -18,7 +18,8 @@ import { appDir, buildNode, buildRenderer, runElectron } from "./lib.mjs";
 
 const outDir = path.join(appDir, "out", "smoke");
 const dev = process.argv.includes("--dev");
-await rm(outDir, { recursive: true, force: true });
+// Dropbox or the antivirus can hold the folder for a moment after the last run.
+await rm(outDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 
 await buildNode();
 const env = { VAULT_SMOKE_OUT: outDir };
@@ -151,6 +152,47 @@ const opsOk =
   ops.folderMenu.some((l) => l === "Pin to Favorites") &&
   (ops.dropNotice ?? "").includes("aren't files") &&
   ops.stillAlive;
+const m = result.multi;
+console.log(
+  `  multi-select:   Shift-click → [${m.rangeSelected.join(", ")}]; Ctrl-click off → [${m.afterCtrlClick.join(", ")}]; ${m.groupTiles} tiles in the grouped preview; footer "${m.footer}"`,
+);
+console.log(`  group menu:     ${m.groupMenu.join(" | ")}`);
+console.log(`  batch rename:   plan [${m.renameRows.join(" ; ")}]`);
+console.log(
+  `                  on disk [${m.renamedOnDisk.join(", ")}]; selected afterwards [${m.selectedAfterRename.join(", ")}]`,
+);
+console.log(
+  `  search:         "${m.searchTitle}" found [${m.searchNames.join(", ")}]; cleared → folder back: ${m.searchCleared}`,
+);
+console.log(
+  `  folder tree:    open folder marked ${m.treeActive}; subfolder opened ${m.treeChild}; clicking it → "${m.treeOpened}"`,
+);
+console.log(`  top bar:        ${m.topBarButtons.join(" | ")}`);
+const group = media.group;
+if (group) {
+  console.log(
+    `  group preview:  ${group.selected} videos selected → ${group.tiles} tiles; Play on the first started a player: ${group.playing}`,
+  );
+}
+const multiOk =
+  m.rangeSelected.length === 3 &&
+  m.afterCtrlClick.join() === "take_a.mov,take_c.mov" &&
+  m.groupTiles === 2 &&
+  m.footer.includes("2 of") &&
+  m.groupMenu.some((l) => l.startsWith("Batch Rename 2 items")) &&
+  m.groupMenu.some((l) => l.startsWith("Compress 2 items to")) &&
+  m.renameRows.length === 2 &&
+  m.renamedOnDisk.join() === "ep_001_take_a.mov,ep_002_take_c.mov,take_b.mov" &&
+  m.selectedAfterRename.join() === "ep_001_take_a.mov,ep_002_take_c.mov" &&
+  m.searchNames.includes("take_deep.mov") &&
+  m.searchTitle.includes("deep") &&
+  m.searchCleared &&
+  m.treeActive &&
+  m.treeChild &&
+  m.treeOpened.endsWith("Deep") &&
+  !m.topBarButtons.includes("Review") &&
+  m.topBarButtons.includes("Batch rename") &&
+  (group === null || (group.tiles === group.selected && group.playing));
 console.log(`  console errors: ${result.consoleErrors.length}`);
 for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);
@@ -162,6 +204,7 @@ process.exit(
     playbackOk &&
     layoutOk &&
     opsOk &&
+    multiOk &&
     result.consoleErrors.length === 0
     ? 0
     : 1,

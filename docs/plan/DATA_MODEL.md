@@ -231,8 +231,13 @@ export const journalEntrySchema = z.object({
 
 The journal is a file of these entries, one JSON line each, in the app's own data folder
 (`journal.jsonl`), append-only; the last line for an `id` is its current state. Today it records
-zips and copies dropped in; undo (File ▸ Undo Last File Change) moves what was created to the OS
-trash, and leaves alone anything that has changed since.
+zips, copies dropped in, and batch renames; undo (File ▸ Undo Last File Change) moves what was
+created to the OS trash, or for a `rename` puts each item back under its old name (`from` is the
+old reference, `to` the new one, `fingerprint` the file's `size:mtimeMs`, or `dir`), and leaves
+alone anything that has changed since.
+
+Search results use the same `ListPage` as a folder listing; a search adds `truncated` (it stopped
+at the match limit or the time limit).
 
 ## MaidenPlayer playlist (written by Vault, owned by MaidenPlayer)
 

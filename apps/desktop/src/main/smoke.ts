@@ -62,6 +62,26 @@ interface SmokeResult {
     imagePreview: { name: string; width: number } | null;
     /** The Details panel for the selected video: one line per section, "Video: Codec=… | Level=…". */
     details: string[] | null;
+    /** Several videos selected at once: the grid of players, and Play pressed on the first. */
+    group: { selected: number; tiles: number; playing: boolean } | null;
+  };
+  /** Several items, batch rename, search and the folder tree, in the throwaway temp folder. */
+  multi: {
+    rangeSelected: string[];
+    afterCtrlClick: string[];
+    groupTiles: number;
+    footer: string;
+    groupMenu: string[];
+    renameRows: string[];
+    renamedOnDisk: string[];
+    selectedAfterRename: string[];
+    searchNames: string[];
+    searchTitle: string;
+    searchCleared: boolean;
+    treeActive: boolean;
+    treeChild: boolean;
+    treeOpened: string;
+    topBarButtons: string[];
   };
   /**
    * Only filled when VAULT_SMOKE_PLAYBACK names a clip the window can't decode as it is
@@ -131,6 +151,24 @@ export function runSmoke(
       video: null,
       imagePreview: null,
       details: null,
+      group: null,
+    },
+    multi: {
+      rangeSelected: [],
+      afterCtrlClick: [],
+      groupTiles: 0,
+      footer: "",
+      groupMenu: [],
+      renameRows: [],
+      renamedOnDisk: [],
+      selectedAfterRename: [],
+      searchNames: [],
+      searchTitle: "",
+      searchCleared: false,
+      treeActive: false,
+      treeChild: false,
+      treeOpened: "",
+      topBarButtons: [],
     },
     playback: { clip: null, sequence: null },
     fileOps: {
@@ -183,6 +221,11 @@ export function runSmoke(
       const value = await js<T>(code);
       if (done(value)) return value;
       if (Date.now() > deadline) {
+        // A picture of the window at the moment it gave up shows what was really on screen.
+        const image = await win.webContents.capturePage().catch(() => null);
+        if (image) {
+          await fs.writeFile(path.join(outDir, "timeout.png"), image.toPNG()).catch(() => {});
+        }
         throw new Error(`Timed out waiting for ${what} (last seen: ${JSON.stringify(value)})`);
       }
       await sleep(150);
@@ -422,6 +465,36 @@ export function runSmoke(
         result.media.imagePreview = { name: imageName, width };
         await shot("6b-image-preview.png");
       }
+
+      // Several videos at once: the preview becomes a grid with a player for each (read-only).
+      const picks = await js<string[]>(
+        `Array.from(document.querySelectorAll('[data-entry-kind="video"]')).slice(0, 3).map((el) => el.dataset.entryName)`,
+      );
+      if (picks.length >= 2) {
+        const pick = (name: string, ctrl: boolean) =>
+          js(
+            `document.querySelector('[data-entry-name=${JSON.stringify(name)}]').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: ${ctrl} }))`,
+          );
+        for (const [i, name] of picks.entries()) await pick(name, i > 0);
+        const tiles = await until<number>(
+          "the grouped preview",
+          `document.querySelectorAll('[data-group-tile]').length`,
+          (n) => n === picks.length,
+        ).catch(() => 0);
+        await sleep(2_500); // posters load
+        await shot("6d-group-preview.png");
+        await js(
+          `document.querySelector('[data-group-tile] button[aria-label^="Play "]')?.click()`,
+        );
+        const playing = await until<boolean>(
+          "a player inside the first tile",
+          `(() => { const v = document.querySelector('[data-group-tile] video'); return Boolean(v) && v.readyState >= 1; })()`,
+          Boolean,
+          60_000,
+        ).catch(() => false);
+        await shot("6e-group-playing.png");
+        result.media.group = { selected: picks.length, tiles, playing };
+      }
     }
 
     // ----- Playing what the window can't decode: a proxy clip and an image sequence -----
@@ -654,6 +727,150 @@ export function runSmoke(
       // app. It's checked by hand instead. This only confirms the page is still healthy.
       result.fileOps.stillAlive = await js<boolean>(
         `document.querySelector('[role="listbox"]') !== null`,
+      );
+
+      // ----- Several items at once, batch rename, search and the folder tree -----
+      for (const name of ["take_a.mov", "take_b.mov", "take_c.mov", "still_1.png"]) {
+        await fs.writeFile(path.join(scratch, name), "x");
+      }
+      await fs.mkdir(path.join(scratch, "Sub", "Deep"), { recursive: true });
+      await fs.writeFile(path.join(scratch, "Sub", "Deep", "take_deep.mov"), "x");
+      win.webContents.send(IPC_CHANNELS.menuCommand, { id: "view.refresh" });
+      await until<boolean>(
+        "the new files to be listed",
+        `Boolean(document.querySelector('[data-entry-name="take_c.mov"]'))`,
+        Boolean,
+      );
+
+      const SELECTED = `Array.from(document.querySelectorAll('[role="option"][aria-selected="true"]')).map((el) => el.dataset.entryName)`;
+      const click = (name: string, mods: { ctrl?: boolean; shift?: boolean } = {}) =>
+        js(
+          `document.querySelector('[data-entry-name=${JSON.stringify(name)}]').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: ${mods.ctrl === true}, shiftKey: ${mods.shift === true} }))`,
+        );
+      const type = (selector: string, text: string) =>
+        js(
+          `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+
+      // Click one, Shift-click another: the run between them. Ctrl-click takes one out.
+      await click("take_a.mov");
+      await click("take_c.mov", { shift: true });
+      result.multi.rangeSelected = await until<string[]>(
+        "the range",
+        SELECTED,
+        (s) => s.length === 3,
+      );
+      await click("take_b.mov", { ctrl: true });
+      result.multi.afterCtrlClick = await until<string[]>(
+        "Ctrl-click to deselect",
+        SELECTED,
+        (s) => s.length === 2,
+      );
+      result.multi.groupTiles = await until<number>(
+        "the grouped preview",
+        `document.querySelectorAll('[data-group-tile]').length`,
+        (n) => n === 2,
+      );
+      result.multi.footer = await js(
+        `document.querySelector('[aria-live="polite"]')?.textContent ?? ''`,
+      );
+      await shot("11-multi-select.png");
+
+      // Right-click on part of the selection acts on all of it; Batch Rename shows the plan first.
+      await rightClick("take_a.mov");
+      result.multi.groupMenu = await until<string[]>(
+        "the menu for several items",
+        ROOT_LABELS,
+        (labels) => labels.length > 0,
+      );
+      await js(
+        `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.startsWith('Batch Rename')).click()`,
+      );
+      await until<boolean>(
+        "the rename dialog",
+        `Boolean(document.querySelector('[role="dialog"]'))`,
+        Boolean,
+      );
+      await type('[role="dialog"] input', "ep_{counter:3}_{original}");
+      result.multi.renameRows = await until<string[]>(
+        "the rename plan",
+        `Array.from(document.querySelectorAll('[role="dialog"] ul[aria-label="What will be renamed"] li')).map((li) => li.textContent)`,
+        (rows) => rows.some((row) => row?.includes("ep_001_take_a.mov")),
+      );
+      await until<boolean>(
+        "Rename to be ready",
+        `(() => { const b = document.querySelector('[data-rename-confirm]'); return Boolean(b) && !b.disabled; })()`,
+        Boolean,
+      );
+      await shot("12-batch-rename.png");
+      await js(`document.querySelector('[data-rename-confirm]').click()`);
+      await until<boolean>(
+        "the dialog to close",
+        `!document.querySelector('[role="dialog"]')`,
+        Boolean,
+      );
+      result.multi.renamedOnDisk = (await fs.readdir(scratch))
+        .filter((n) => n.startsWith("take_") || n.startsWith("ep_"))
+        .sort();
+      result.multi.selectedAfterRename = await until<string[]>(
+        "the renamed items to be selected",
+        SELECTED,
+        (s) => s.length === 2 && s.every((n) => n?.startsWith("ep_")),
+        15_000,
+      );
+
+      // Search by name finds items in subfolders too; clearing it brings the folder back.
+      await type('input[type="search"]', "deep");
+      result.multi.searchNames = await until<string[]>(
+        "search results",
+        `Array.from(document.querySelectorAll('[data-entry-name]')).map((el) => el.dataset.entryName)`,
+        (names) => names.includes("take_deep.mov"),
+        15_000,
+      );
+      result.multi.searchTitle = await js(
+        `document.querySelector('[data-folder-title]')?.textContent ?? ''`,
+      );
+      await shot("13-search.png");
+      await js(`document.querySelector('button[aria-label="Clear search"]').click()`);
+      result.multi.searchCleared = await until<boolean>(
+        "the folder to come back",
+        `Boolean(document.querySelector('[data-entry-name="notes.txt"]'))`,
+        Boolean,
+      );
+
+      // The tree in the left column: the open folder is marked, branches open, and a click navigates.
+      const treeNode = (rel: string) => `[data-tree-path=${JSON.stringify(rel)}]`;
+      result.multi.treeActive = await until<boolean>(
+        "the open folder in the tree",
+        `Boolean(document.querySelector('${treeNode(here.path)}[aria-current="true"]'))`,
+        Boolean,
+        30_000,
+      ).catch(() => false);
+      await js(`document.querySelector('${treeNode(here.path)}').previousElementSibling.click()`);
+      await until<boolean>(
+        "the open folder's own branch in the tree",
+        `Boolean(document.querySelector('${treeNode(`${here.path}/Sub`)}'))`,
+        Boolean,
+        15_000,
+      );
+      await js(
+        `document.querySelector('${treeNode(`${here.path}/Sub`)}').previousElementSibling.click()`,
+      );
+      result.multi.treeChild = await until<boolean>(
+        "Sub's folders in the tree",
+        `Boolean(document.querySelector('${treeNode(`${here.path}/Sub/Deep`)}'))`,
+        Boolean,
+        15_000,
+      ).catch(() => false);
+      await shot("14-tree.png");
+      await js(`document.querySelector('${treeNode(`${here.path}/Sub/Deep`)}').click()`);
+      result.multi.treeOpened = await until<string>(
+        "Deep to open from the tree",
+        BREADCRUMB,
+        (text) => text.endsWith("Deep"),
+      );
+      result.multi.topBarButtons = await js(
+        `Array.from(document.querySelectorAll('header button')).map((b) => (b.textContent ?? '').trim()).filter(Boolean)`,
       );
     } finally {
       await fs.rm(scratch, { recursive: true, force: true });

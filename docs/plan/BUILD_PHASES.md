@@ -433,3 +433,44 @@ Update this list at the end of every session.
     read yet. Mac and a feature-length 4K file are not checked.
   - **Layout:** the panel is long now and scrolls inside its dock; drag the divider above it or
     hide Preview to see more at once.
+- 2026-12-02 — **Select several items, grouped preview, search, folder tree, working Batch
+  rename** (same branch; not committed yet). Asked for after first use: pick several clips and
+  see them together like Adobe Bridge, right-click for batch rename and more, make search work,
+  add carets to the left column, make Batch rename work, drop the Review button.
+  - **Several items at once.** Click, Ctrl-click (Cmd on a Mac) to add or remove, Shift-click for
+    a run, Shift + arrows, Ctrl+A, Escape to clear. The rules are `core/selection.ts` (tested).
+    With two or more selected the Preview panel shows a grid, one player per item (pictures load
+    at once, a clip converts or decodes only when its Play is pressed; first 24 shown), and the
+    Details panel shows what they add up to. Dragging a selected item out drags all of them.
+  - **Right-click on a selection** acts on all of it: Open N files (up to 10), Batch Rename,
+    Compress N items to “X.zip” (items from one folder). A single item gets "Rename…". The
+    Review button is gone; Batch rename in the top bar and F2 work on the selection.
+  - **Batch rename works** (new channels `vault:planRename`, `vault:applyRename`). A dialog shows
+    every old and new name before anything changes: a name pattern (`{original}`,
+    `{counter:3}`), find and replace (plain or regular expression), letters, spaces, numbering.
+    The plan comes from the existing, tested engine (`core/rename`); clashes are checked against
+    the real folder and get a `_2` suffix, never an overwrite. Applying re-checks every row before
+    the first change (names legal on Windows and Mac, nothing exists at the target, links refused,
+    drive not read-only), writes the journal first, and **File ▸ Undo Last File Change** now puts
+    renamed items back (leaving alone any that changed since). The renamed items stay selected.
+  - **Search works** (`vault:search`, `main/fs/search.ts`). Type in the box (or Ctrl+F): names in
+    the open folder and everything under it, every word must match, folders first. Never follows
+    links, skips OS junk and dotfiles, stops at 1,000 matches or 10 s and says so; a newer search
+    ends an older one. Results show their folder; double-click a folder to go to it. Works on the
+    website's sample data too.
+  - **Folder tree.** Every drive, favorite and folder in the left column has a caret that opens
+    its subfolders (read one level at a time, folders only). The open folder is always shown and
+    scrolled to; which branches are open is remembered.
+  - **Checked:** typecheck, lint, format; 24 test files pass (`search.test.ts`, `selection.test.ts`
+    new; `ops.test.ts` gains the rename cases: plan changes nothing, never overwrites, refuses bad
+    names and stale plans, case-only rename, undo leaves changed files alone, read-only drive).
+    The self-check drives the real window: Shift-click and Ctrl-click, the grouped preview, the
+    group right-click menu, the rename dialog and the files renamed on disk, search into a
+    subfolder and clearing it, the tree opening and navigating, no Review button, zero console
+    errors. On DEMO_FOOTAGE (read-only) three videos selected gave three tiles and Play started a
+    real player. It also found two bugs of mine, both fixed: a branch with over 500 folders hid the
+    open folder (Temp has 4,630), and the right-click menu closed when the tree grew.
+  - **Not built yet:** "Export" from the right-click menu (what it should do isn't decided: a
+    copy to another folder, or a converted file); drag a box to select; renaming with metadata
+    tokens (`{project}`, `{reel}`…: they are in the engine, but Vault has no metadata to fill
+    them from yet); Copy Path for several items. Mac and Linux untested.
