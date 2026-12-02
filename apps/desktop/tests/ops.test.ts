@@ -131,6 +131,17 @@ try {
     ops.copyIn(ref("dest/Day/sub"), [path.join(mount, "dest", "Day")]),
     isError("invalid"),
   );
+  // Same refusal when the folder is reached through an alias (a link to its parent).
+  const alias = path.join(root, "alias");
+  await fs.symlink(
+    path.join(mount, "dest"),
+    alias,
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  await assert.rejects(
+    ops.copyIn(ref("dest/Day/sub"), [path.join(alias, "Day")]),
+    isError("invalid"),
+  );
   await assert.rejects(
     ops.copyIn(ref("dest/clip.mov"), [path.join(mount, "src", "clip.mov")]),
     isError("invalid"),

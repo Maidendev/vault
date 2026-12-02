@@ -89,8 +89,13 @@ export async function planCopy(destDir: string, sources: readonly string[]): Pro
       plan.skipped += 1; // gone, or a link
       continue;
     }
-    if (stats.isDirectory() && isWithin(src, destDir)) {
-      throw new SourceError("invalid", "A folder can't be copied into itself");
+    if (stats.isDirectory()) {
+      // destDir is already a real path; compare it with the folder's real path so an
+      // alias (a linked parent, macOS /var, a Windows short name) can't dodge the check.
+      const realSrc = await fs.realpath(src).catch(() => src);
+      if (isWithin(realSrc, destDir) || isWithin(src, destDir)) {
+        throw new SourceError("invalid", "A folder can't be copied into itself");
+      }
     }
     const destName = freeName(path.basename(src), (n) => taken.has(n.toLowerCase()));
     taken.add(destName.toLowerCase());

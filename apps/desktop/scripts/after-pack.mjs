@@ -38,9 +38,7 @@ export default async function afterPack(context) {
   fs.mkdirSync(unpacked, { recursive: true });
   fs.copyFileSync(staged, path.join(unpacked, "ffmpeg"));
   fs.chmodSync(path.join(unpacked, "ffmpeg"), 0o755);
-  for (const extra of ["ffmpeg.LICENSE", "ffmpeg.README"]) {
-    const from = path.join(stagedDir, extra);
-    if (fs.existsSync(from)) fs.copyFileSync(from, path.join(unpacked, extra));
-  }
+  // Only the binary differs per architecture. The licence and README text files stay as
+  // npm installed them: a universal build refuses text files that differ between the two.
   console.log(`  • ffmpeg for ${arch} placed in ${appName}`);
 }
