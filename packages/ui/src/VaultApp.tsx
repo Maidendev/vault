@@ -1,18 +1,22 @@
 import {
   DEFAULT_LIST_OPTIONS,
+  EMPTY_SELECTION,
   MemoryFavoritesStore,
   SourceError,
   addFavorite,
   defaultLayout,
+  formatBytes,
   isFavorite,
   isHidden,
   isProgramName,
-  joinRelPath,
   movePanel,
   parentRelPath,
   parseLayout,
+  pruneSelection,
   relPathSegments,
   removeFavorite,
+  selectAll,
+  selectItem,
   togglePanel,
   zipNameFor,
   type Entry,
@@ -24,6 +28,8 @@ import {
   type Notice,
   type OpenWithApp,
   type PanelId,
+  type SelectModifiers,
+  type Selection,
   type Source,
   type Volume,
 } from "@maiden-vault/core";
@@ -35,7 +41,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Eye, Info, PanelLeft, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import { Breadcrumb } from "./browse/Breadcrumb";
 import { EntryGrid } from "./browse/EntryGrid";
 import { PanelToggles, ThumbSizeSlider } from "./browse/FilesToolbar";
@@ -43,14 +57,17 @@ import { DEFAULT_SIZE_STEP, MAX_SIZE_STEP, clampStep, parseStep } from "./browse
 import { parseLocation, useBrowser, type BrowserLocation } from "./browse/useBrowser";
 import type { VaultHost } from "./host";
 import { AppShell } from "./shell/AppShell";
+import { BatchRenameDialog } from "./shell/BatchRenameDialog";
 import { ContextMenu, type MenuItem, type MenuState } from "./shell/ContextMenu";
 import { DetailsPanel } from "./shell/DetailsPanel";
+import { TREE_QUERY } from "./shell/FolderTree";
 import { PreviewPanel } from "./shell/PreviewPanel";
 import { Sidebar } from "./shell/Sidebar";
 import { TopBar } from "./shell/TopBar";
 import type { PanelSpec } from "./shell/Workspace";
 import { parseBool, usePersisted } from "./storage";
-import { cx, describeError, plural } from "./util";
+import { useDebounced } from "./useDebounced";
+import { KIND_LABELS, cx, describeError, plural } from "./util";
 
 interface VaultAppProps {
   /** Where files come from: LocalSource on desktop, MockSource (later CloudSource) on the web. */
@@ -110,6 +127,49 @@ interface PinTarget {
 
 const icon = (Icon: LucideIcon) => <Icon size={14} aria-hidden="true" />;
 
+/** The most files "Open" will start at once; more than this is almost always a slip. */
+const MAX_OPEN_AT_ONCE = 10;
+/** The most matches a search asks for. */
+const SEARCH_LIMIT = 1000;
+
+/** The Details panel when several items are selected: what they add up to. */
+function SelectionSummary({ entries }: { entries: Entry[] }) {
+  const kinds = new Map<string, number>();
+  let bytes = 0;
+  for (const entry of entries) {
+    kinds.set(entry.kind, (kinds.get(entry.kind) ?? 0) + 1);
+    bytes += entry.size ?? 0;
+  }
+  return (
+    <div className="px-3.5 py-3 text-xs" data-selection-summary>
+      <p className="m-0 text-[13px] font-semibold">
+        {plural(entries.length, "item", "items")} selected
+      </p>
+      <p className="m-0 mt-1 text-muted-foreground">
+        {[...kinds]
+          .map(
+            ([kind, n]) =>
+              `${n.toLocaleString("en-US")} ${KIND_LABELS[kind as Entry["kind"]].toLowerCase()}`,
+          )
+          .join(" · ")}
+        {bytes > 0 ? ` · ${formatBytes(bytes)} in files` : ""}
+      </p>
+      <ul className="m-0 mt-3 list-none space-y-1 p-0 font-mono text-[11.5px]">
+        {entries.slice(0, 12).map((entry) => (
+          <li key={entry.ref.path} className="truncate" title={entry.name}>
+            {entry.name}
+          </li>
+        ))}
+        {entries.length > 12 && (
+          <li className="font-sans text-muted-foreground">
+            …and {(entries.length - 12).toLocaleString("en-US")} more
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
 function Browser({ source, favoritesStore, host }: BrowserProps) {
   const queryClient = useQueryClient();
   // Opens on the folder that was open last time (see the check below for when it's gone).
@@ -119,8 +179,11 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     () => null,
   );
   const browser = useBrowser(lastLocation);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [renaming, setRenaming] = useState<Entry[] | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [notice, setNotice] = useState<{ text: string; tone: Notice["tone"] } | null>(null);
 
@@ -165,14 +228,21 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     queryFn: () => source.listVolumes(),
   });
 
+  /** Read folders again: the open folder, search results and the tree in the left column. */
+  const refreshFolders = useCallback(() => {
+    for (const key of ["list", "search", TREE_QUERY]) {
+      void queryClient.invalidateQueries({ queryKey: [key, source.id] });
+    }
+  }, [queryClient, source.id]);
+
   // A drive was mounted or ejected: ask again, and re-read the open folder.
   useEffect(
     () =>
       source.watchVolumes(() => {
         void queryClient.invalidateQueries({ queryKey: ["volumes", source.id] });
-        void queryClient.invalidateQueries({ queryKey: ["list", source.id] });
+        refreshFolders();
       }),
-    [source, queryClient],
+    [source, queryClient, refreshFolders],
   );
 
   const volumes: Volume[] = volumesQuery.data ?? [];
@@ -215,23 +285,101 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     }
   }, [location, volume, volumesQuery.isSuccess, listing.isSuccess, listing.isError, resetBrowser]);
 
+  // Search: names in the open folder and everything inside it. Waits for a pause in typing.
+  const searchTerm = useDebounced(searchText.trim(), 300);
+  const searching = searchTerm !== "" && dir !== null;
+  const searchQuery = useQuery({
+    queryKey: ["search", source.id, location?.volumeId ?? null, location?.path ?? null, searchTerm],
+    enabled: searching,
+    queryFn: () => {
+      if (!dir) throw new SourceError("invalid", "No folder is open");
+      return source.search({
+        text: searchTerm,
+        scope: dir,
+        kinds: null,
+        ratingMin: null,
+        unrated: false,
+        labels: null,
+        qcVerdicts: null,
+        addedSince: null,
+        cursor: null,
+        limit: SEARCH_LIMIT,
+      });
+    },
+  });
+
   const pages = listing.data?.pages ?? [];
-  const entries: Entry[] = pages.flatMap((page) => page.entries);
+  const entries: Entry[] = useMemo(
+    () =>
+      searching
+        ? (searchQuery.data?.entries ?? [])
+        : (listing.data?.pages ?? []).flatMap((page) => page.entries),
+    [searching, searchQuery.data, listing.data],
+  );
   const total = pages[0]?.total ?? 0;
   const skipped = pages[0]?.skipped ?? 0;
-  const selected = entries.find((entry) => entry.ref.path === selectedPath) ?? null;
+
+  // What's selected. Items are named by path, and the selection is kept in display order.
+  const order = useMemo(() => entries.map((entry) => entry.ref.path), [entries]);
+  const selectedSet = useMemo(() => new Set(selection.paths), [selection.paths]);
+  const selectedEntries = useMemo(
+    () => entries.filter((entry) => selectedSet.has(entry.ref.path)),
+    [entries, selectedSet],
+  );
+  // The one selected item, when exactly one is: what Details, Pin and "Show in Explorer" act on.
+  const selected = selectedEntries.length === 1 ? (selectedEntries[0] ?? null) : null;
+
+  // The folder is read again after a change (a rename, a new zip): drop what is no longer
+  // there, and, after a rename, select the items under their new names once they appear.
+  const pendingSelect = useRef<string[] | null>(null);
+  useEffect(() => {
+    const pending = pendingSelect.current;
+    if (pending) {
+      const present = pending.filter((path) => order.includes(path));
+      if (present.length > 0) {
+        pendingSelect.current = null;
+        setSelection({ paths: present, anchor: present[0] ?? null, focus: present[0] ?? null });
+      }
+      return;
+    }
+    setSelection((current) => pruneSelection(current, order));
+  }, [order]);
+
+  const select = (entry: Entry, mods: SelectModifiers) =>
+    setSelection((current) => selectItem(current, order, entry.ref.path, mods));
+  const clearSelection = () => setSelection(EMPTY_SELECTION);
+  /** Back to an empty selection and no search: what moving to another folder does. */
+  const clearAll = () => {
+    pendingSelect.current = null;
+    setSelection(EMPTY_SELECTION);
+    setSearchText("");
+  };
 
   const go = (to: BrowserLocation) => {
-    setSelectedPath(null);
+    clearAll();
     browser.navigate(to);
   };
   const open = (entry: Entry) => {
     if (entry.kind === "folder") {
-      if (location)
-        go({ volumeId: location.volumeId, path: joinRelPath(location.path, entry.name) });
+      go({ volumeId: entry.ref.volumeId, path: entry.ref.path });
       return;
     }
     if (host) attempt(() => host.open(entry.ref), "Couldn't open that file.");
+  };
+  /** Open each file in its own app; folders are skipped, and a long list is refused. */
+  const openMany = (targets: Entry[]) => {
+    const files = targets.filter((t) => t.kind !== "folder" && !isProgramName(t.name));
+    if (files.length > MAX_OPEN_AT_ONCE) {
+      setNotice({
+        text: `Select ${MAX_OPEN_AT_ONCE} files or fewer to open them together.`,
+        tone: "error",
+      });
+      return;
+    }
+    for (const file of files) open(file);
+  };
+  const startRename = (targets: Entry[]) => {
+    if (targets.length > 0) setRenaming(targets);
   };
 
   // The folder Pin acts on: the selected folder, otherwise the one that's open.
@@ -265,13 +413,54 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     if (host) attempt(() => host.compress(refs), "The zip couldn't be made.");
   };
 
+  const menuLine: MenuItem = { label: "", separator: true };
+  /** Menu groups with a line between each, leaving out empty ones. */
+  const joinGroups = (groups: MenuItem[][]): MenuItem[] =>
+    groups
+      .filter((group) => group.length > 0)
+      .flatMap((group, i) => (i === 0 ? group : [menuLine, ...group]));
+
+  /** The right-click items when several items are selected. */
+  const groupMenuItems = (targets: Entry[]): MenuItem[] => {
+    const count = plural(targets.length, "item", "items");
+    const files = targets.filter((t) => t.kind !== "folder" && !isProgramName(t.name));
+    const folderRel = parentRelPath(targets[0]?.ref.path ?? "");
+    // A zip is made beside its items, so they have to be in one folder (search results may not be).
+    const sameFolder = targets.every((t) => parentRelPath(t.ref.path) === folderRel);
+    const opening: MenuItem[] =
+      host && files.length > 0 && files.length <= MAX_OPEN_AT_ONCE
+        ? [
+            {
+              label: `Open ${plural(files.length, "file", "files")}`,
+              onSelect: () => openMany(files),
+            },
+          ]
+        : [];
+    const renaming: MenuItem[] = [
+      { label: `Batch Rename ${count}…`, onSelect: () => startRename(targets) },
+    ];
+    const making: MenuItem[] =
+      host && sameFolder
+        ? [
+            {
+              label: `Compress ${count} to “${zipNameFor(
+                targets.map((t) => ({ name: t.name, isFolder: t.kind === "folder" })),
+                relPathSegments(folderRel).at(-1) ?? "",
+              )}”`,
+              onSelect: () => compress(targets.map((t) => t.ref)),
+            },
+          ]
+        : [];
+    return joinGroups([opening, renaming, making]);
+  };
+
   /**
    * The right-click items for an entry. `apps` is the "Open with" list, or null
    * while it's still being looked up. The labels are the plan: "Compress to
    * “X.zip”" says what will be made and where.
    */
   const entryMenuItems = (entry: Entry, apps: OpenWithApp[] | null): MenuItem[] => {
-    const line: MenuItem = { label: "", separator: true };
+    const line = menuLine;
     const isFolder = entry.kind === "folder";
     const desktop = host;
     const opening: MenuItem[] = [];
@@ -333,15 +522,26 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
           { label: "Copy Path", onSelect: () => copyPath(entry.ref) },
         ]
       : [];
-    return [opening, making, pinning, finding]
-      .filter((group) => group.length > 0)
-      .flatMap((group, i) => (i === 0 ? group : [line, ...group]));
+    const renaming: MenuItem[] = [{ label: "Rename…", onSelect: () => startRename([entry]) }];
+    return joinGroups([opening, renaming, making, pinning, finding]);
   };
 
-  // Right-click on an item in the Files area. "Open with" fills in once the apps are known.
+  // Right-click on an item in the Files area. On part of a selection it acts on the whole
+  // selection; on anything else it selects that item first. "Open with" fills in once the apps are known.
   const entryMenu = (entry: Entry, x: number, y: number) => {
-    setSelectedPath(entry.ref.path);
+    const inSelection = selectedSet.has(entry.ref.path);
+    const targets = inSelection ? selectedEntries : [entry];
+    if (!inSelection) {
+      setSelection(
+        selectItem(EMPTY_SELECTION, order, entry.ref.path, { toggle: false, range: false }),
+      );
+    }
     const token = ++menuToken.current;
+    if (targets.length > 1) {
+      const items = groupMenuItems(targets);
+      if (items.length > 0) setMenu({ x, y, items });
+      return;
+    }
     const lookup = host !== undefined && entry.kind !== "folder" && !isProgramName(entry.name);
     const items = entryMenuItems(entry, lookup ? null : []);
     if (items.length > 0) setMenu({ x, y, items });
@@ -352,6 +552,32 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       };
       host.openWithApps(entry.ref).then(fill, () => fill([]));
     }
+  };
+
+  // Right-click on a folder in the tree under a drive or a favorite.
+  const folderMenu = (volumeId: string, path: string, name: string, x: number, y: number) => {
+    menuToken.current += 1;
+    const ref: EntryRef = { sourceId: source.id, volumeId, path };
+    const pinned = isFavorite(allFavorites, ref);
+    setMenu({
+      x,
+      y,
+      items: joinGroups([
+        [{ label: "Open", onSelect: () => go({ volumeId, path }) }],
+        [
+          pinned
+            ? {
+                label: "Remove from Favorites",
+                onSelect: () => saveFavorites(removeFavorite(allFavorites, ref)),
+              }
+            : {
+                label: "Pin to Favorites",
+                onSelect: () => saveFavorites(addFavorite(allFavorites, { ref, name })),
+              },
+        ],
+        host ? [{ label: host.revealLabel, onSelect: () => reveal(ref) }] : [],
+      ]),
+    });
   };
 
   // Right-click on a favorite in the sidebar.
@@ -383,11 +609,11 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         go({ volumeId: command.volumeId, path: command.path });
         return;
       case "go.back":
-        setSelectedPath(null);
+        clearAll();
         browser.back();
         return;
       case "go.forward":
-        setSelectedPath(null);
+        clearAll();
         browser.forward();
         return;
       case "go.up":
@@ -396,7 +622,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         }
         return;
       case "view.refresh":
-        void queryClient.invalidateQueries({ queryKey: ["list", source.id] });
+        refreshFolders();
         void queryClient.invalidateQueries({ queryKey: ["volumes", source.id] });
         return;
       case "view.thumbs.larger":
@@ -430,11 +656,17 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         setLayout((l) => movePanel(l, "preview", "bottom"));
         return;
       case "file.open":
-        if (selected) open(selected);
+        if (selectedEntries.length > 1) openMany(selectedEntries);
+        else if (selected) open(selected);
         return;
-      case "file.compress":
-        if (selected) compress([selected.ref]);
+      case "file.compress": {
+        const first = selectedEntries[0];
+        const sameFolder = selectedEntries.every(
+          (e) => parentRelPath(e.ref.path) === parentRelPath(first?.ref.path ?? ""),
+        );
+        if (first && sameFolder) compress(selectedEntries.map((e) => e.ref));
         return;
+      }
       case "file.pin.toggle":
         if (pinTarget) togglePin(pinTarget);
         return;
@@ -455,14 +687,32 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   latestCommand.current = onCommand;
   useEffect(() => host?.onCommand((command) => latestCommand.current(command)), [host]);
 
+  // Ctrl+F (Cmd+F on a Mac) goes to the search box.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "f"
+      ) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // Progress and results of zips and copies; folders are read again when something changed.
   useEffect(
     () =>
       host?.onNotice((n) => {
         setNotice({ text: n.text, tone: n.tone });
-        if (n.refresh) void queryClient.invalidateQueries({ queryKey: ["list", source.id] });
+        if (n.refresh) refreshFolders();
       }),
-    [host, queryClient, source.id],
+    [host, refreshFolders],
   );
 
   // Tell the menu what's on screen, so items grey out and tick. The key is the
@@ -472,7 +722,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     canForward: browser.canForward,
     canUp: location !== null && location.path !== "",
     hasFolder: dir !== null,
-    hasSelection: selected !== null,
+    hasSelection: selectedEntries.length > 0,
     selectionIsFolder: selected?.kind === "folder",
     pinned: pinTarget !== null && isFavorite(allFavorites, pinTarget.ref),
     canPin: pinTarget !== null,
@@ -497,17 +747,59 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       : "ready";
 
   const title = location && volume ? (relPathSegments(location.path).at(-1) ?? volume.name) : null;
-  const summary = [
-    plural(total, "item", "items"),
-    entries.length < total ? `showing ${entries.length.toLocaleString("en-US")}` : null,
-    skipped > 0 ? `${plural(skipped, "item", "items")} couldn't be read` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const summary = searching
+    ? searchQuery.isSuccess
+      ? [
+          `${plural(entries.length, "match", "matches")} in “${title ?? ""}” and the folders inside it`,
+          searchQuery.data.truncated
+            ? "the search stopped early, so type more of the name to narrow it"
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "Searching…"
+    : [
+        plural(total, "item", "items"),
+        entries.length < total ? `showing ${entries.length.toLocaleString("en-US")}` : null,
+        skipped > 0 ? `${plural(skipped, "item", "items")} couldn't be read` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  const resultsReady = searching ? searchQuery.isSuccess : listing.isSuccess;
 
   const nearEnd = () => {
+    if (searching) return;
     if (listing.hasNextPage && !listing.isFetchingNextPage) void listing.fetchNextPage();
   };
+
+  const grid = (
+    <EntryGrid
+      source={source}
+      entries={entries}
+      selectedPaths={selectedSet}
+      focusPath={selection.focus}
+      showLocation={searching}
+      sizeStep={sizeStep}
+      onSizeStep={changeStep}
+      onSelect={select}
+      onOpen={open}
+      onMenu={entryMenu}
+      onBackground={clearSelection}
+      onSelectAll={() => setSelection((current) => selectAll(current, order))}
+      onRename={() => startRename(selectedEntries)}
+      onNearEnd={nearEnd}
+      onDragOut={
+        host
+          ? (entry) =>
+              host.startDrag(
+                selectedSet.has(entry.ref.path) && selectedEntries.length > 1
+                  ? selectedEntries.map((e) => e.ref)
+                  : [entry.ref],
+              )
+          : undefined
+      }
+    />
+  );
 
   let content: ReactNode;
   if (!location) {
@@ -518,6 +810,18 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         {volumesQuery.isPending ? "Looking for drives…" : "This drive is no longer connected."}
       </Message>
     );
+  } else if (searching) {
+    content = searchQuery.isPending ? (
+      <Message>Searching…</Message>
+    ) : searchQuery.isError ? (
+      <Message>{describeError(searchQuery.error)}</Message>
+    ) : entries.length === 0 ? (
+      <Message>
+        Nothing in “{title}” has a name matching “{searchTerm}”.
+      </Message>
+    ) : (
+      grid
+    );
   } else if (listing.isPending) {
     content = <Message>Reading folder…</Message>;
   } else if (listing.isError) {
@@ -527,21 +831,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       <Message>{skipped > 0 ? "Nothing here could be read." : "This folder is empty."}</Message>
     );
   } else {
-    content = (
-      <EntryGrid
-        source={source}
-        entries={entries}
-        selectedPath={selectedPath}
-        sizeStep={sizeStep}
-        onSizeStep={changeStep}
-        onSelect={(entry) => setSelectedPath(entry.ref.path)}
-        onOpen={open}
-        onMenu={entryMenu}
-        onBackground={() => setSelectedPath(null)}
-        onNearEnd={nearEnd}
-        onDragOut={host ? (entry) => host.startDrag([entry.ref]) : undefined}
-      />
-    );
+    content = grid;
   }
 
   // ----- Dropping files in from other apps -----
@@ -589,10 +879,13 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       tone: "sidebar",
       content: (
         <Sidebar
+          source={source}
           volumes={volumes}
           volumesState={volumesState}
           location={location}
-          onOpenVolume={(v) => go({ volumeId: v.id, path: "" })}
+          showHidden={showHidden}
+          onOpenFolder={(volumeId, path) => go({ volumeId, path })}
+          onFolderMenu={folderMenu}
           favorites={allFavorites.filter((f) => f.ref.sourceId === source.id)}
           onOpenFavorite={openFavorite}
           onFavoriteMenu={favoriteMenu}
@@ -602,18 +895,39 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     preview: {
       icon: icon(Eye),
       tone: "card",
-      content: <PreviewPanel source={source} entry={selected} />,
+      content: <PreviewPanel source={source} entries={selectedEntries} />,
     },
     details: {
       icon: icon(Info),
       tone: "card",
-      content: <DetailsPanel source={source} entry={selected} volume={volume} />,
+      content:
+        selectedEntries.length > 1 ? (
+          <SelectionSummary entries={selectedEntries} />
+        ) : (
+          <DetailsPanel source={source} entry={selected} volume={volume} />
+        ),
     },
   };
 
   return (
     <>
       {menu && <ContextMenu menu={menu} onClose={closeMenu} />}
+      {renaming && (
+        <BatchRenameDialog
+          source={source}
+          entries={renaming}
+          onClose={() => setRenaming(null)}
+          onDone={(renamedPaths) => {
+            setRenaming(null);
+            // Once the folder is read again, the renamed items are selected under their new names.
+            pendingSelect.current = renamedPaths;
+            window.setTimeout(() => {
+              pendingSelect.current = null;
+            }, 4_000);
+            refreshFolders();
+          }}
+        />
+      )}
       <AppShell
         layout={layout}
         onLayout={setLayout}
@@ -623,13 +937,21 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
             canBack={browser.canBack}
             canForward={browser.canForward}
             onBack={() => {
-              setSelectedPath(null);
+              clearAll();
               browser.back();
             }}
             onForward={() => {
-              setSelectedPath(null);
+              clearAll();
               browser.forward();
             }}
+            search={{
+              value: searchText,
+              onChange: setSearchText,
+              enabled: dir !== null,
+              inputRef: searchInputRef,
+            }}
+            canBatchRename={selectedEntries.length > 0}
+            onBatchRename={() => startRename(selectedEntries)}
             breadcrumb={
               <Breadcrumb
                 volume={volume}
@@ -651,10 +973,10 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-card-border px-[18px] py-2.5 max-[560px]:px-3">
             <div className="min-w-0 flex-1 basis-[110px]">
               <h1 className="m-0 truncate text-[17px] font-bold" data-folder-title>
-                {title ?? "Files"}
+                {searching ? `Search: “${searchTerm}”` : (title ?? "Files")}
               </h1>
               <div className="truncate text-xs text-muted-foreground">
-                {listing.isSuccess ? summary : " "}
+                {searching || listing.isSuccess ? summary : " "}
               </div>
             </div>
             <div className="flex items-center gap-3" title={SIZE_HINT}>
@@ -663,15 +985,15 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
             </div>
           </div>
           {content}
-          {listing.isSuccess && (
+          {resultsReady && (
             <div
               aria-live="polite"
               className="flex items-center gap-3 border-t border-card-border px-[18px] py-2 text-xs text-muted-foreground max-[560px]:px-3"
             >
               <span className="truncate">
-                {selected
-                  ? `1 of ${plural(total, "item", "items")} selected`
-                  : plural(total, "item", "items")}
+                {selectedEntries.length > 0
+                  ? `${selectedEntries.length.toLocaleString("en-US")} of ${plural(searching ? entries.length : total, "item", "items")} selected`
+                  : plural(searching ? entries.length : total, "item", "items")}
               </span>
               {notice && (
                 <span

@@ -9,7 +9,7 @@ React components shared by the desktop app and the website. **Components only ta
 | `src/styles.css` | Tokens + Tailwind layers + base styles (13 px system type, focus ring, scrollbars). Apps import this once. |
 | `tailwind.preset.js` | Tailwind preset that maps every colour, font and radius to a token. |
 | `src/VaultApp.tsx` | The app: give it a `Source`. Holds browsing state (location, history, selection) and data fetching (TanStack Query). |
-| `src/shell/` | `AppShell` (top bar over the `Workspace`), `Workspace` (the Files area with panels docked around it; drag, resize, hide), `Splitter`, `TopBar`, `Sidebar`, `VolumeRow`, `PreviewPanel` (player and picture), `DetailsPanel`, `ContextMenu`. |
+| `src/shell/` | `AppShell` (top bar over the `Workspace`), `Workspace` (the Files area with panels docked around it; drag, resize, hide), `Splitter`, `TopBar` (back / forward, path, search, Batch rename), `Sidebar` and `FolderTree` (drives, favorites, expandable folders), `VolumeRow`, `PreviewPanel` (player and picture, or a grid for several items), `DetailsPanel`, `BatchRenameDialog`, `ContextMenu`. |
 | `src/browse/` | `Breadcrumb`, `EntryGrid` (virtualised grid and list), `Thumb`, `FilesToolbar` (size slider, panel toggles), `sizes.ts` (the slider's steps), `useBrowser` (back / forward history). |
 | `src/host.ts` | `VaultHost`: what a desktop shell adds (menu bar commands and state, show in file manager, copy path). Optional; the website has none. |
 | `src/storage.ts` | Remembered preferences (layout, thumbnail size) in browser storage, parsed on the way back in. |
@@ -55,8 +55,21 @@ React components shared by the desktop app and the website. **Components only ta
   pixel format, bit depth, chroma, alpha, colour, HDR, bitrate, GOP), one Audio section per
   track, and Subtitles. A field the file doesn't state is left out, not shown as a dash.
   A Source that can't look inside files (the website's samples) shows only the file facts.
-- **Placeholder (disabled):** search, Batch rename, Review, the Notes and QC tabs, Maiden
-  Cloud, Collections.
+- **Several items at once:** click, Ctrl-click (Cmd on a Mac), Shift-click, Shift + arrows,
+  Ctrl+A, Escape (`core/selection.ts`). With two or more selected the Preview panel shows a grid
+  with a player per item (Play converts or decodes only that clip; the first 24 are drawn) and
+  Details shows what they add up to. Right-click on a selected item acts on all of them (Open up
+  to 10 files, Batch Rename, Compress when they share a folder); dragging one drags all.
+- **Batch rename** (top bar, right-click, F2): `shell/BatchRenameDialog.tsx` asks the Source
+  for a plan (`planRename`), shows every old and new name, and only on Rename calls `apply`.
+  Nothing is renamed from the page; the Source does it and journals it.
+- **Search:** the box in the top bar (Ctrl+F) calls `Source.search` for the open folder and
+  everything under it, after a short pause in typing. Results show their folder; clearing the
+  box or moving to another folder returns to the listing.
+- **Folder tree:** `shell/FolderTree.tsx`. Drives, favorites and folders have a caret that
+  reads the subfolders through `Source.list` (folders only). The open folder is always shown
+  and scrolled to; open branches are remembered (`vault.tree.v1`).
+- **Placeholder (disabled):** the Notes and QC tabs, Maiden Cloud, Collections.
 
 ## Using it in an app
 

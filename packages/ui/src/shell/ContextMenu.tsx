@@ -220,15 +220,23 @@ export function ContextMenu({ menu, onClose }: ContextMenuProps) {
         onClose();
       }
     };
+    // The folder tree in the left column changes height as folders load, which can scroll it
+    // without the person doing anything. That must not dismiss a menu they just opened.
+    const scrolled = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('[data-panel="locations"]')) {
+        return;
+      }
+      onClose();
+    };
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("blur", onClose);
     window.addEventListener("resize", onClose);
-    document.addEventListener("scroll", onClose, true);
+    document.addEventListener("scroll", scrolled, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       window.removeEventListener("blur", onClose);
       window.removeEventListener("resize", onClose);
-      document.removeEventListener("scroll", onClose, true);
+      document.removeEventListener("scroll", scrolled, true);
     };
   }, [onClose]);
 

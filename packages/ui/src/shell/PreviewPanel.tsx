@@ -19,7 +19,8 @@ import { cx } from "../util";
 
 interface PreviewPanelProps {
   source: Source;
-  entry: Entry | null;
+  /** Everything selected, in display order. */
+  entries: Entry[];
 }
 
 function Message({
@@ -399,12 +400,111 @@ function FramePreview({ source, entry }: { source: Source; entry: Entry }) {
   );
 }
 
+/** The most items shown together; every one loads a picture, so the rest are counted, not drawn. */
+const GROUP_LIMIT = 24;
+
 /**
- * The picture or the player for the selected item. Reacts to selection only:
- * nothing loads until something is selected, and changing the selection
- * stops whatever was playing.
+ * One item in the grouped preview: its picture with a Play button, or the picture
+ * alone for stills. Nothing is converted or decoded until Play is pressed, so
+ * selecting twenty ProRes files doesn't start twenty conversions.
  */
-export function PreviewPanel({ source, entry }: PreviewPanelProps) {
+function GroupTile({ source, entry }: { source: Source; entry: Entry }) {
+  const isStill = entry.kind === "image" || (entry.kind === "video" && isFrameName(entry.name));
+  const canPlay = !isStill && (entry.kind === "video" || entry.kind === "audio");
+  const hasPicture = isStill || entry.kind === "video";
+  const [playing, setPlaying] = useState(false);
+  const poster = usePicture(source, entry, "large", hasPicture);
+
+  let media: ReactNode;
+  if (playing && canPlay) {
+    media = <MediaPreview source={source} entry={entry} autoPlay />;
+  } else if (hasPicture && poster.url && !poster.failed) {
+    media = (
+      <img
+        src={poster.url}
+        alt={entry.name}
+        draggable={false}
+        onError={poster.fail}
+        className="absolute inset-0 h-full w-full object-contain"
+      />
+    );
+  } else if (hasPicture && !poster.failed) {
+    media = (
+      <div
+        role="status"
+        className="absolute inset-0 flex items-center justify-center text-[11px] text-muted-foreground"
+      >
+        Loading…
+      </div>
+    );
+  } else if (canPlay) {
+    // No picture to show (audio, or a clip whose frame couldn't be drawn): the Play button is enough.
+    media = null;
+  } else {
+    media = <Message kind={entry.kind} title="No preview for this file." />;
+  }
+
+  return (
+    <figure className="m-0 flex min-w-0 flex-col gap-1.5" data-group-tile={entry.name}>
+      <div className="relative aspect-video overflow-hidden rounded-control bg-black/40">
+        {media}
+        {canPlay && !playing && (
+          <button
+            type="button"
+            aria-label={`Play ${entry.name}`}
+            onClick={() => setPlaying(true)}
+            className="absolute inset-0 flex items-center justify-center bg-transparent hover:bg-black/20"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/65 text-white">
+              <Play size={18} aria-hidden="true" />
+            </span>
+          </button>
+        )}
+      </div>
+      <figcaption
+        className="truncate text-center font-mono text-[11.5px] text-muted-foreground"
+        title={entry.name}
+      >
+        {entry.name}
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * Several selected items together, the way Adobe Bridge shows them: every picture
+ * or clip in one grid, each with its own player. Press Play on any of them.
+ */
+function GroupPreview({ source, entries }: { source: Source; entries: Entry[] }) {
+  const shown = entries.slice(0, GROUP_LIMIT);
+  const hidden = entries.length - shown.length;
+  return (
+    <div className="absolute inset-0 overflow-y-auto" data-group-preview>
+      <p className="m-0 px-3 pb-0 pt-2.5 text-xs text-muted-foreground" role="status">
+        {entries.length.toLocaleString("en-US")} items selected
+        {hidden > 0 ? ` · showing the first ${GROUP_LIMIT}` : ""}
+      </p>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-3 gap-y-4 p-3">
+        {shown.map((entry) => (
+          <GroupTile
+            key={`${entry.ref.volumeId}:${entry.ref.path}`}
+            source={source}
+            entry={entry}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The picture or the player for the selection. One item gets the full preview;
+ * several get a grid of all of them. Reacts to selection only: nothing loads
+ * until something is selected, and changing the selection stops whatever was playing.
+ */
+export function PreviewPanel({ source, entries }: PreviewPanelProps) {
+  if (entries.length > 1) return <GroupPreview source={source} entries={entries} />;
+  const entry = entries[0];
   if (!entry) return <Message kind="other" title="Nothing selected" />;
   const key = `${entry.ref.volumeId}:${entry.ref.path}`;
   // Numbered stills (and DPX, which Maiden counts as video) show as a picture that can play its sequence.

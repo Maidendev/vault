@@ -11,6 +11,7 @@ import {
   type EntryRef,
   type ListOptions,
   type ListPage,
+  type SearchQuery,
   type Unsubscribe,
   type Volume,
 } from "@maiden-vault/core";
@@ -192,6 +193,57 @@ export class MockSource extends BaseSource {
       nextCursor,
       total: entries.length,
       skipped: 0,
+    });
+  }
+
+  /** Names that contain every word, in the folder and everything under it. */
+  override search(q: SearchQuery): Promise<ListPage> {
+    const scope = q.scope;
+    if (!scope) return Promise.reject(new SourceError("invalid", "Open a folder to search in it"));
+    const found = VOLUMES.find((v) => v.volume.id === scope.volumeId);
+    if (!found) {
+      return Promise.reject(new SourceError("offline", "This drive is no longer connected"));
+    }
+    let nodes = found.root;
+    for (const segment of relPathSegments(scope.path)) {
+      const next = nodes.find((n) => n.name === segment && n.children);
+      if (!next?.children) return Promise.reject(new SourceError("notFound", "No such folder"));
+      nodes = next.children;
+    }
+
+    const terms = q.text.toLowerCase().split(/\s+/).filter(Boolean);
+    const entries: Entry[] = [];
+    const visit = (list: Node[], base: string) => {
+      for (const n of list) {
+        const path = joinRelPath(base, n.name);
+        const lower = n.name.toLowerCase();
+        if (terms.length > 0 && terms.every((term) => lower.includes(term))) {
+          entries.push({
+            ref: { sourceId: this.id, volumeId: scope.volumeId, path },
+            name: n.name,
+            kind: n.package ? "package" : kindForName(n.name, n.children !== undefined),
+            size: n.size ?? null,
+            mtime: MODIFIED,
+            ctime: null,
+            fingerprint: null,
+            sequence: null,
+            package: n.package ? { type: n.package, cplCount: 1, title: null } : null,
+            offline: false,
+          });
+        }
+        if (n.children) visit(n.children, path);
+      }
+    };
+    visit(nodes, scope.path);
+    entries.sort(compareEntries({ key: "name", dir: "asc" }));
+    const shown = entries.slice(0, q.limit);
+    return Promise.resolve({
+      dir: scope,
+      entries: shown,
+      nextCursor: null,
+      total: shown.length,
+      skipped: 0,
+      truncated: entries.length > shown.length,
     });
   }
 }

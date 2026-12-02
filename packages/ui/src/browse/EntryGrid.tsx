@@ -1,4 +1,11 @@
-import { formatBytes, splitExt, type Entry, type Source } from "@maiden-vault/core";
+import {
+  formatBytes,
+  parentRelPath,
+  splitExt,
+  type Entry,
+  type SelectModifiers,
+  type Source,
+} from "@maiden-vault/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
@@ -45,15 +52,29 @@ function tagFor(entry: Entry): string | null {
 }
 
 interface ItemHandlers {
-  onSelect: (entry: Entry) => void;
+  onSelect: (entry: Entry, mods: SelectModifiers) => void;
   onOpen: (entry: Entry) => void;
   onMenu: (entry: Entry, x: number, y: number) => void;
+}
+
+/** Ctrl (Cmd on a Mac) toggles one item; Shift extends a range. */
+const modifiersOf = (event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => ({
+  toggle: event.ctrlKey || event.metaKey,
+  range: event.shiftKey,
+});
+
+/** Where a search result lives, shown where a listing shows the kind. */
+function locationOf(entry: Entry): string {
+  const parent = parentRelPath(entry.ref.path);
+  return parent === "" ? "Top of the drive" : parent;
 }
 
 interface CardProps extends ItemHandlers {
   entry: Entry;
   index: number;
   selected: boolean;
+  /** Show the folder an item is in (search results) instead of its kind. */
+  showLocation: boolean;
   source: Source;
   width: number;
   thumbHeight: number;
@@ -67,6 +88,7 @@ const EntryCard = memo(function EntryCard({
   entry,
   index,
   selected,
+  showLocation,
   source,
   width,
   thumbHeight,
@@ -83,7 +105,7 @@ const EntryCard = memo(function EntryCard({
       role="option"
       id={`entry-${index}`}
       aria-selected={selected}
-      title={entry.name}
+      title={showLocation ? `${entry.name}\n${locationOf(entry)}` : entry.name}
       data-entry-name={entry.name}
       data-entry-kind={entry.kind}
       data-entry-path={entry.ref.path}
@@ -94,14 +116,14 @@ const EntryCard = memo(function EntryCard({
         onDragOut?.(entry);
       }}
       style={{ height }}
-      onClick={() => onSelect(entry)}
+      onClick={(event) => onSelect(entry, modifiersOf(event))}
       onDoubleClick={() => onOpen(entry)}
       onContextMenu={(event: MouseEvent) => {
         event.preventDefault();
         onMenu(entry, event.clientX, event.clientY);
       }}
       className={cx(
-        "flex min-w-0 cursor-default flex-col overflow-hidden rounded-[10px] border-2 bg-card text-left",
+        "flex min-w-0 cursor-default select-none flex-col overflow-hidden rounded-[10px] border-2 bg-card text-left",
         selected ? "border-ring" : "border-card-border hover:border-border",
         "data-[drop-target=true]:border-ring data-[drop-target=true]:bg-selected",
       )}
@@ -126,7 +148,9 @@ const EntryCard = memo(function EntryCard({
         <span className="truncate font-mono text-[11.5px]">{entry.name}</span>
         {!compact && (
           <span className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span className="truncate">{KIND_LABELS[entry.kind]}</span>
+            <span className="truncate">
+              {showLocation ? locationOf(entry) : KIND_LABELS[entry.kind]}
+            </span>
             {entry.size !== null && (
               <span className="ml-auto shrink-0">{formatBytes(entry.size)}</span>
             )}
@@ -141,6 +165,7 @@ interface RowProps extends ItemHandlers {
   entry: Entry;
   index: number;
   selected: boolean;
+  showLocation: boolean;
   showSize: boolean;
   showKind: boolean;
   showDate: boolean;
@@ -151,6 +176,7 @@ const EntryRow = memo(function EntryRow({
   entry,
   index,
   selected,
+  showLocation,
   showSize,
   showKind,
   showDate,
@@ -164,7 +190,7 @@ const EntryRow = memo(function EntryRow({
       role="option"
       id={`entry-${index}`}
       aria-selected={selected}
-      title={entry.name}
+      title={showLocation ? `${entry.name}\n${locationOf(entry)}` : entry.name}
       data-entry-name={entry.name}
       data-entry-kind={entry.kind}
       data-entry-path={entry.ref.path}
@@ -173,14 +199,14 @@ const EntryRow = memo(function EntryRow({
         event.preventDefault();
         onDragOut?.(entry);
       }}
-      onClick={() => onSelect(entry)}
+      onClick={(event) => onSelect(entry, modifiersOf(event))}
       onDoubleClick={() => onOpen(entry)}
       onContextMenu={(event: MouseEvent) => {
         event.preventDefault();
         onMenu(entry, event.clientX, event.clientY);
       }}
       className={cx(
-        "flex h-full min-w-0 cursor-default items-center gap-2 rounded-control px-2.5",
+        "flex h-full min-w-0 cursor-default select-none items-center gap-2 rounded-control px-2.5",
         selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
         "data-[drop-target=true]:bg-selected",
       )}
@@ -195,8 +221,13 @@ const EntryRow = memo(function EntryRow({
       />
       <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{entry.name}</span>
       {showKind && (
-        <span className="w-24 shrink-0 truncate text-xs text-muted-foreground">
-          {KIND_LABELS[entry.kind]}
+        <span
+          className={cx(
+            "shrink-0 truncate text-xs text-muted-foreground",
+            showLocation ? "w-56" : "w-24",
+          )}
+        >
+          {showLocation ? locationOf(entry) : KIND_LABELS[entry.kind]}
         </span>
       )}
       {showSize && (
@@ -236,12 +267,21 @@ function useBox(ref: RefObject<HTMLElement>) {
 interface EntryGridProps extends ItemHandlers {
   source: Source;
   entries: Entry[];
-  selectedPath: string | null;
+  /** Paths of every selected item. */
+  selectedPaths: ReadonlySet<string>;
+  /** The item the keyboard moves from (the last one clicked or arrived at). */
+  focusPath: string | null;
+  /** Show the folder each item is in instead of its kind: search results span folders. */
+  showLocation?: boolean;
   /** The slider's step: 0 is the list, anything else is a card width (see sizes.ts). */
   sizeStep: number;
   onSizeStep: (step: number) => void;
-  /** A click on empty space. */
+  /** A click on empty space, or Escape. */
   onBackground: () => void;
+  /** Ctrl+A. */
+  onSelectAll: () => void;
+  /** F2. */
+  onRename?: () => void;
   /** The last rows are on screen: load more if there is more. */
   onNearEnd?: () => void;
   /** Start an operating-system drag of an item. Leave out where dragging out isn't possible. */
@@ -251,13 +291,17 @@ interface EntryGridProps extends ItemHandlers {
 export function EntryGrid({
   source,
   entries,
-  selectedPath,
+  selectedPaths,
+  focusPath,
+  showLocation = false,
   sizeStep,
   onSizeStep,
   onSelect,
   onOpen,
   onMenu,
   onBackground,
+  onSelectAll,
+  onRename,
   onNearEnd,
   onDragOut,
 }: EntryGridProps) {
@@ -270,12 +314,27 @@ export function EntryGrid({
     onOpen,
     onMenu,
     onBackground,
+    onSelectAll,
+    onRename,
     onNearEnd,
     onSizeStep,
     onDragOut,
   });
-  latest.current = { onSelect, onOpen, onMenu, onBackground, onNearEnd, onSizeStep, onDragOut };
-  const select = useCallback((entry: Entry) => latest.current.onSelect(entry), []);
+  latest.current = {
+    onSelect,
+    onOpen,
+    onMenu,
+    onBackground,
+    onSelectAll,
+    onRename,
+    onNearEnd,
+    onSizeStep,
+    onDragOut,
+  };
+  const select = useCallback(
+    (entry: Entry, mods: SelectModifiers) => latest.current.onSelect(entry, mods),
+    [],
+  );
   const open = useCallback((entry: Entry) => latest.current.onOpen(entry), []);
   const dragOut = useCallback((entry: Entry) => latest.current.onDragOut?.(entry), []);
   const canDragOut = onDragOut !== undefined;
@@ -307,10 +366,10 @@ export function EntryGrid({
   const items = virtualizer.getVirtualItems();
 
   const selectedIndex =
-    selectedPath === null ? -1 : entries.findIndex((entry) => entry.ref.path === selectedPath);
+    focusPath === null ? -1 : entries.findIndex((entry) => entry.ref.path === focusPath);
 
   // When the size or column count changes, keep what the person was looking at
-  // in view: the selected item if it was on screen, otherwise the first item shown.
+  // in view: the focused item if it was on screen, otherwise the first item shown.
   const layoutKey = `${cols}:${Math.round(rowHeight)}`;
   const settledKey = useRef(layoutKey);
   const anchor = useRef({ index: 0, centred: false });
@@ -360,6 +419,20 @@ export function EntryGrid({
     const count = entries.length;
     if (count === 0) return;
     const pageRows = Math.max(1, Math.floor(height / rowHeight) - 1);
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      latest.current.onSelectAll();
+      return;
+    }
+    if (event.key === "F2") {
+      event.preventDefault();
+      latest.current.onRename?.();
+      return;
+    }
+    if (event.key === "Escape") {
+      latest.current.onBackground();
+      return;
+    }
     let next: number;
     switch (event.key) {
       case "ArrowRight":
@@ -403,7 +476,8 @@ export function EntryGrid({
     const to = selectedIndex < 0 ? 0 : Math.min(count - 1, Math.max(0, next));
     const entry = entries[to];
     if (!entry) return;
-    latest.current.onSelect(entry);
+    // Shift + arrow extends the selection; a plain arrow moves it.
+    latest.current.onSelect(entry, { toggle: false, range: event.shiftKey });
     virtualizer.scrollToIndex(Math.floor(to / cols), { align: "auto" });
   };
 
@@ -415,6 +489,7 @@ export function EntryGrid({
     <div
       ref={scrollRef}
       role="listbox"
+      aria-multiselectable="true"
       aria-label="Files"
       aria-activedescendant={selectedIndex >= 0 ? `entry-${selectedIndex}` : undefined}
       tabIndex={0}
@@ -447,13 +522,14 @@ export function EntryGrid({
           >
             {entries.slice(row.index * cols, row.index * cols + cols).map((entry, offset) => {
               const index = row.index * cols + offset;
-              const selected = index === selectedIndex;
+              const selected = selectedPaths.has(entry.ref.path);
               return list ? (
                 <EntryRow
                   key={entry.ref.path}
                   entry={entry}
                   index={index}
                   selected={selected}
+                  showLocation={showLocation}
                   showSize={showSize}
                   showKind={showKind}
                   showDate={showDate}
@@ -468,6 +544,7 @@ export function EntryGrid({
                   entry={entry}
                   index={index}
                   selected={selected}
+                  showLocation={showLocation}
                   source={source}
                   width={cardWidth}
                   thumbHeight={thumbHeight}

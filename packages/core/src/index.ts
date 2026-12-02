@@ -13,6 +13,7 @@ export * from "./media-url";
 export * from "./sequence";
 export * from "./byte-range";
 export * from "./layout";
+export * from "./selection";
 export * from "./update";
 export * from "./format";
 export * from "./sort";
