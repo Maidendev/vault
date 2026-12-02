@@ -310,3 +310,22 @@ Update this list at the end of every session.
     Multi-select (zip or drag several at once) isn't built: the Files area selects one item.
     Moving files between folders by dragging inside Vault isn't built. Progress for a zip is
     "Compressing…" without a percentage.
+- 2026-12-01 — Installers (same branch). Desktop only.
+  - **Added:** electron-builder 26.18.0 (named in ARCHITECTURE.md), `apps/desktop/electron-builder.yml`
+    (appId `com.maidenmedia.vault`), `npm run dist:win` and `npm run dist:mac`, a placeholder icon,
+    and `.github/workflows/desktop-installers.yml` (manual or `v*` tag; checks on Windows and
+    macOS, then the Windows installer and the Mac apps). The packages Vite already bundles
+    (react, zod, `@maiden-vault/*`) moved to devDependencies so only `ffmpeg-static` and
+    `systeminformation` ship as node modules. The step-by-step certificate guide is
+    `apps/desktop/INSTALLERS.md`.
+  - **Mac Intel, Apple Silicon and universal from one machine:** `scripts/stage-ffmpeg.mjs`
+    downloads both Mac ffmpeg builds (through ffmpeg-static's own installer) and
+    `scripts/after-pack.mjs` puts the right one in each app before signing. Signing and
+    notarization switch on by themselves when the `CSC_*` and `APPLE_*` secrets exist.
+  - **Checked:** Windows installer builds (121 MB), contains only `dist/` and the two modules,
+    `ffmpeg.exe` is unpacked and runs, and the packaged app starts with its window. Mac: see
+    the entry below once the workflow has run.
+  - **Not done / open:** nothing is signed (no Apple account or Windows certificate yet);
+    the icon is a placeholder upscaled from the 192 px mark (needs a 1024 px master); no update
+    feed; the licence decision on the GPL ffmpeg still blocks sharing installers outside the
+    company; version is still `0.0.0`.

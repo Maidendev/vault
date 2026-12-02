@@ -17,7 +17,17 @@ Other switches for an unpackaged build: `VAULT_DEBUG_MEDIA=1` logs each picture 
 makes and how long it took; `VAULT_UPDATE_FEED=https://…` tries Check for Updates against a
 test feed.
 
-Installers (electron-builder, signing) aren't set up yet.
+## Installers
+
+| Command | What it does |
+|---|---|
+| `npm run dist:win` | Windows installer (`.exe`) in `apps/desktop/release/`. Built on Windows. |
+| `npm run dist:mac` | Mac apps for Intel, Apple Silicon and universal (`.dmg` and `.zip`). Built on a Mac, or by the GitHub workflow `.github/workflows/desktop-installers.yml`. |
+| `npm run pack -w @maiden-vault/desktop` | The unpacked app only (`release/win-unpacked`), quickest way to try a packaged build. |
+
+Config is `electron-builder.yml` (appId `com.maidenmedia.vault`). Installers are unsigned until
+certificates exist: **[INSTALLERS.md](INSTALLERS.md) walks through the Apple certificates,
+notarization and the GitHub secrets, step by step.**
 
 ## Layout
 
@@ -36,6 +46,7 @@ Installers (electron-builder, signing) aren't set up yet.
 | `src/main/menu.ts` | The native menu bar. Sends commands to the page; takes back what's on screen so items grey out and tick. |
 | `src/main/updater.ts` | Help ▸ Check for Updates: reads a JSON feed over HTTPS and offers the download page. |
 | `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
+| `electron-builder.yml`, `scripts/stage-ffmpeg.mjs`, `scripts/after-pack.mjs`, `resources/` | Installers: the builder config, the per-architecture Mac ffmpeg download and the hook that puts the right one in each app, and the app icon (a placeholder). |
 | `src/main/smoke.ts` | The self-check behind `npm run smoke:desktop`. Never runs in a packaged app. |
 | `src/preload/index.ts` | Exposes `window.vault` (ten members) through `contextBridge`. Sandboxed; bundled into one file. |
 | `src/renderer/` | Mounts the UI with `LocalSource` (files, pictures, playable addresses) and `LocalHost` (menu bar, file manager). |

@@ -1,0 +1,65 @@
+# electron-builder config for Maiden Vault. See apps/desktop/README.md ("Installers").
+# appId is the app's permanent identity on macOS and Windows: never change it.
+appId: com.maidenmedia.vault
+productName: Maiden Vault
+copyright: Copyright © 2026 Maiden Media Solutions Inc.
+
+directories:
+  output: release
+  buildResources: resources
+
+# Only the built app and the two packages that stay as require() calls ship.
+# Everything else (react, zod, @maiden-vault/*) is bundled into dist/ by Vite.
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+npmRebuild: false
+
+# ffmpeg is run as a program, so it can't live inside app.asar.
+asarUnpack:
+  - "**/node_modules/ffmpeg-static/ffmpeg*"
+
+# Puts the right-architecture ffmpeg into each Mac build (see scripts/after-pack.mjs).
+afterPack: scripts/after-pack.mjs
+
+# Keep only English until the app has translations.
+electronLanguages:
+  - en-US
+
+mac:
+  category: public.app-category.video
+  icon: icon.png
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  minimumSystemVersion: "12.0"
+  # With no certificate in the environment the build is unsigned (fine for a test
+  # build). With CSC_LINK + CSC_KEY_PASSWORD it is signed, and with the APPLE_*
+  # variables it is also notarized. No code change either way.
+  artifactName: Maiden-Vault-${version}-mac-${arch}.${ext}
+  extendInfo:
+    NSRemovableVolumesUsageDescription: Maiden Vault shows the media on your external drives.
+    NSNetworkVolumesUsageDescription: Maiden Vault shows the media on your network drives.
+    NSDesktopFolderUsageDescription: Maiden Vault shows the media in your Desktop folder.
+    NSDocumentsFolderUsageDescription: Maiden Vault shows the media in your Documents folder.
+    NSDownloadsFolderUsageDescription: Maiden Vault shows the media in your Downloads folder.
+
+dmg:
+  title: Maiden Vault ${version}
+
+win:
+  icon: icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Maiden-Vault-${version}-win-${arch}-Setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false

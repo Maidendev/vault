@@ -23,7 +23,9 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/core/tests && tsc -p packages/ui && tsc -p apps/desktop && tsc -p apps/web",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "dist:win": "npm run dist:win -w @maiden-vault/desktop",
+    "dist:mac": "npm run dist:mac -w @maiden-vault/desktop"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

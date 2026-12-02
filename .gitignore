@@ -12,3 +12,14 @@ Thumbs.db
 !.env.example
 .expo/
 *.tsbuildinfo
+
+# Staged per-architecture ffmpeg downloads for the Mac build
+apps/desktop/resources/ffmpeg/
+
+# Signing material: never commit
+*.p12
+*.p8
+*.cer
+*.pfx
+*.certSigningRequest
+AuthKey_*
