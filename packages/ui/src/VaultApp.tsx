@@ -40,7 +40,7 @@ import { Breadcrumb } from "./browse/Breadcrumb";
 import { EntryGrid } from "./browse/EntryGrid";
 import { PanelToggles, ThumbSizeSlider } from "./browse/FilesToolbar";
 import { DEFAULT_SIZE_STEP, MAX_SIZE_STEP, clampStep, parseStep } from "./browse/sizes";
-import { useBrowser, type BrowserLocation } from "./browse/useBrowser";
+import { parseLocation, useBrowser, type BrowserLocation } from "./browse/useBrowser";
 import type { VaultHost } from "./host";
 import { AppShell } from "./shell/AppShell";
 import { ContextMenu, type MenuItem, type MenuState } from "./shell/ContextMenu";
@@ -112,7 +112,13 @@ const icon = (Icon: LucideIcon) => <Icon size={14} aria-hidden="true" />;
 
 function Browser({ source, favoritesStore, host }: BrowserProps) {
   const queryClient = useQueryClient();
-  const browser = useBrowser();
+  // Opens on the folder that was open last time (see the check below for when it's gone).
+  const [lastLocation, setLastLocation] = usePersisted(
+    `vault.location.${source.id}.v1`,
+    parseLocation,
+    () => null,
+  );
+  const browser = useBrowser(lastLocation);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -185,6 +191,29 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     },
     getNextPageParam: (last) => last.nextCursor,
   });
+
+  // Remember the open folder for next time.
+  const { reset: resetBrowser } = browser;
+  useEffect(() => {
+    if (location) setLastLocation(location);
+  }, [location, setLastLocation]);
+
+  // The remembered folder may be gone (renamed, drive unplugged). Once it has either
+  // opened or failed, stop treating it as remembered; if it failed, fall back to its
+  // drive's top folder, or to the empty start screen if the drive isn't connected.
+  const restoring = useRef(lastLocation !== null);
+  useEffect(() => {
+    if (!restoring.current || !location) return;
+    if (volumesQuery.isSuccess && !volume) {
+      restoring.current = false;
+      resetBrowser(null);
+    } else if (listing.isSuccess) {
+      restoring.current = false;
+    } else if (listing.isError) {
+      restoring.current = false;
+      if (location.path !== "") resetBrowser({ volumeId: location.volumeId, path: "" });
+    }
+  }, [location, volume, volumesQuery.isSuccess, listing.isSuccess, listing.isError, resetBrowser]);
 
   const pages = listing.data?.pages ?? [];
   const entries: Entry[] = pages.flatMap((page) => page.entries);

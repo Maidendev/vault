@@ -35,6 +35,8 @@ interface SmokeResult {
   openedFolder: string | null;
   breadcrumbInFolder: string | null;
   breadcrumbAfterBack: string | null;
+  /** The path bar before and after the page is reloaded inside a folder: it should reopen there. */
+  restore: { before: string | null; after: string | null };
   /** The menu bar as built: top-level labels, then the Help items. */
   menuBar: { top: string[]; help: string[]; view: string[] };
   /** What Help ▸ Check for Updates finds (no dialog in a self-check). */
@@ -157,6 +159,7 @@ export function runSmoke(
     openedFolder: null,
     breadcrumbInFolder: null,
     breadcrumbAfterBack: null,
+    restore: { before: null, after: null },
     consoleErrors: [],
   };
 
@@ -667,6 +670,39 @@ export function runSmoke(
       await sleep(250);
     } while (Date.now() < settleBy);
     await shot("3-back.png");
+
+    // Reopening: go into a folder, reload the page (what quitting and starting again
+    // does to the page), and it should come back to the same folder.
+    // The earlier steps ended inside a scratch folder that is gone now, so start from the drive.
+    await js(
+      `(() => { const rows = Array.from(document.querySelectorAll('[data-volume-id]')); const row = rows.find((el) => ${want} && el.textContent.includes(${want})) ?? rows[0]; row.click(); })()`,
+    );
+    await until<boolean>("the drive's top folder again", SETTLED, Boolean);
+    const inside = (await js<{ name: string; kind: string }[]>(ENTRIES)).find(
+      (e) => e.kind === "folder",
+    );
+    if (inside) {
+      await js(
+        `Array.from(document.querySelectorAll('[data-entry-kind="folder"]')).find((el) => el.dataset.entryName === ${JSON.stringify(inside.name)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`,
+      );
+      const before = await until<string>(
+        "the folder to open before the reload",
+        BREADCRUMB,
+        (text) => text.includes(inside.name),
+      );
+      result.restore.before = before;
+      await sleep(600); // the remembered place is saved shortly after it changes
+      const loaded = new Promise<void>((resolve) =>
+        win.webContents.once("did-finish-load", resolve),
+      );
+      win.webContents.reload();
+      await loaded;
+      result.restore.after = await until<string>(
+        "the folder to reopen after the reload",
+        BREADCRUMB,
+        (text) => text === before,
+      );
+    }
     result.ok = true;
   };
 

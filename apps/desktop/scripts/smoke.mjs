@@ -62,6 +62,9 @@ console.log(
 );
 console.log(`  opened folder:  ${result.openedFolder} → breadcrumb "${result.breadcrumbInFolder}"`);
 console.log(`  after Back:     "${result.breadcrumbAfterBack}"`);
+console.log(
+  `  reopens on last folder: before reload "${result.restore?.before}" → after "${result.restore?.after}"`,
+);
 console.log(`  right-click:    [${result.menuItems.join(", ")}]`);
 console.log(`  favorites:      [${result.favorites.join(", ")}]`);
 console.log(

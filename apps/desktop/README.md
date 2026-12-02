@@ -34,6 +34,7 @@ notarization and the GitHub secrets, step by step.**
 | Path | Job |
 |---|---|
 | `src/main/index.ts` | App start-up: single instance, protocol, IPC, volume watching, the window. |
+| `src/main/window.ts`, `src/main/window-state.ts` | The window. Its size, place and maximized state are saved to `window-state.json` in the app's data folder (Zod-checked, tested) and restored at launch unless that place is no longer on a connected screen. The self-check never saves. The open folder is remembered by the page itself (`packages/ui`). |
 | `src/main/security.ts` | The `vault-app://` protocol that serves the built page, the Content-Security-Policy, navigation and permission lock-down. |
 | `src/main/ipc.ts` | One handler per Source method. Checks the caller is the app's own page, parses the request, parses the reply, returns errors as data. |
 | `src/main/volumes/` | Drives: `windows.ts` (PowerShell CIM queries), `posix.ts` (`systeminformation`), `parse.ts` (pure, tested), `service.ts` (cache + mount/eject watching). |

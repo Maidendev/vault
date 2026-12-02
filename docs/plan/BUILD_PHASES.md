@@ -387,3 +387,25 @@ Update this list at the end of every session.
     publishing (see below). Mac in-place updates need signing and a Mac.
   - **Note:** the release is public, so the installers, including the GPL ffmpeg, are
     downloadable by anyone. The licence decision above is still open.
+- 2026-12-02 — **Opens where it was left** (same branch). The window's size, place and
+  maximized state are saved to `window-state.json` in the app's data folder
+  (`main/window-state.ts`, Zod-checked, tested) and restored at launch, unless that place is no
+  longer on a connected screen (an unplugged monitor), in which case it opens at the default.
+  The open folder is remembered per source (`vault.location.<source>.v1`, browser storage in
+  the page) and reopened at launch; if the folder is gone it falls back to that drive's top
+  folder, and if the drive isn't connected it shows the start screen. Back and forward start
+  fresh each run.
+  - **Checked:** typecheck, lint, 20 test files (`window-state.test.ts` is new); the real app
+    reloads inside `C:›adobeTemp` and reopens on it (new `restore` step in the self-check); the
+    gone-folder fallback was seen when the self-check's own deleted scratch folder was the
+    remembered one. Playback on the real `DEMO_FOOTAGE` files: 19 media files, 14 play as they
+    are and 5 need a proxy; 4 of those converted in under 1 to 18 s (the ProRes 4444
+    `VFX_019_000_plate.mov` plays in the app) and the 5th is the long HEVC file below.
+  - **Not checked:** maximized restore and a missing second monitor in the real app (the
+    checks are on the file and the on-screen test only).
+  - **Known gap:** a feature-length file that needs converting (a 1.8 GB HEVC 1080p movie took
+    over 4 minutes to reach 44.5%, so about 9 minutes in all) makes you wait for the whole
+    conversion before it plays. Playing while it converts is the next fix.
+  - **Reminder:** copies installed before `0.1.0` (version `0.0.0`) show the old "format can't
+    be played" message and "Update checking isn't set up"; they can't update themselves.
+    Install `0.1.0` once.

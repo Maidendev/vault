@@ -14,9 +14,28 @@ interface History {
 const same = (a: BrowserLocation | undefined, b: BrowserLocation) =>
   a !== undefined && a.volumeId === b.volumeId && a.path === b.path;
 
-/** Where the browser is, with back and forward like a web browser's. */
-export function useBrowser() {
-  const [history, setHistory] = useState<History>({ stack: [], index: -1 });
+/** A saved location read back from storage, or null if it isn't one. */
+export function parseLocation(raw: unknown): BrowserLocation | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { volumeId, path } = raw as Record<string, unknown>;
+  return typeof volumeId === "string" && volumeId !== "" && typeof path === "string"
+    ? { volumeId, path }
+    : null;
+}
+
+/**
+ * Where the browser is, with back and forward like a web browser's. `initial` is
+ * where it starts (the last folder from the previous run); it is read once.
+ */
+export function useBrowser(initial: BrowserLocation | null = null) {
+  const [history, setHistory] = useState<History>(() =>
+    initial ? { stack: [initial], index: 0 } : { stack: [], index: -1 },
+  );
+
+  /** Start over at `to` (or nowhere) with no back or forward: for a place that turned out to be gone. */
+  const reset = useCallback((to: BrowserLocation | null) => {
+    setHistory(to ? { stack: [to], index: 0 } : { stack: [], index: -1 });
+  }, []);
 
   const navigate = useCallback((to: BrowserLocation) => {
     setHistory((h) => {
@@ -39,6 +58,7 @@ export function useBrowser() {
   return {
     location,
     navigate,
+    reset,
     back,
     forward,
     canBack: history.index > 0,

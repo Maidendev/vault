@@ -45,7 +45,12 @@ let mainWindow: BrowserWindow | null = null;
 let services: Parameters<typeof runSmoke>[2] | null = null;
 
 function openMainWindow(): void {
-  mainWindow = createMainWindow({ preloadPath, devUrl });
+  mainWindow = createMainWindow({
+    preloadPath,
+    devUrl,
+    // The self-check resizes the window on purpose; never remember that.
+    stateFile: smokeOut ? null : path.join(app.getPath("userData"), "window-state.json"),
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
