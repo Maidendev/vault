@@ -323,8 +323,15 @@ Update this list at the end of every session.
     `scripts/after-pack.mjs` puts the right one in each app before signing. Signing and
     notarization switch on by themselves when the `CSC_*` and `APPLE_*` secrets exist.
   - **Checked:** Windows installer builds (121 MB), contains only `dist/` and the two modules,
-    `ffmpeg.exe` is unpacked and runs, and the packaged app starts with its window. Mac: see
-    the entry below once the workflow has run.
+    `ffmpeg.exe` is unpacked and runs, the installer installs silently, the installed app starts,
+    and the uninstaller removes it. **Mac, on GitHub's Mac machines (run on tag
+    `v0.0.0-ci2`, since deleted):** Intel app and ffmpeg are x86_64, Apple Silicon are arm64,
+    the universal app and its ffmpeg hold both; the universal app starts; all 16 test files pass
+    on macOS and on Windows. Arm64 and universal come out ad-hoc signed, Intel unsigned (no
+    certificate yet). Sizes: Windows 121 MB; Mac Intel 133 MB, Apple Silicon 121 MB, universal
+    239 MB (`.dmg`). **Found by CI:** the "folder can't be copied into itself" check was
+    defeated by aliased paths (a linked parent, macOS `/var`, Windows short names); fixed
+    and tested.
   - **Not done / open:** nothing is signed (no Apple account or Windows certificate yet);
     the icon is a placeholder upscaled from the 192 px mark (needs a 1024 px master); no update
     feed; the licence decision on the GPL ffmpeg still blocks sharing installers outside the
