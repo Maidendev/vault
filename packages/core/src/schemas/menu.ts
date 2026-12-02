@@ -25,6 +25,7 @@ export const SIMPLE_MENU_COMMANDS = [
   "file.pin.toggle",
   "file.reveal",
   "file.copyPath",
+  "file.compress",
 ] as const;
 export type SimpleMenuCommand = (typeof SIMPLE_MENU_COMMANDS)[number];
 

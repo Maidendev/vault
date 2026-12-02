@@ -1,0 +1,463 @@
+import {
+  SourceError,
+  formatBytes,
+  freeName,
+  isProgramName,
+  joinRelPath,
+  parentRelPath,
+  zipNameFor,
+  type EntryRef,
+  type JournalEntry,
+  type Notice,
+  type OpenWithApp,
+  type Volume,
+} from "@maiden-vault/core";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { resolveRealInVolume } from "../fs/list";
+import { locateAbsolutePath } from "../fs/locate";
+import { archiveCommand, runArchive, type ArchiveCommand } from "./compress";
+import { planCopy, runCopy, type CopiedItem } from "./copy";
+import type { Journal } from "./journal";
+import {
+  isInterpreter,
+  launch,
+  launchCommand,
+  listApps,
+  windowsChooser,
+  type AppHandler,
+} from "./openwith";
+
+// What Vault does to files on request: open them, zip them, copy dropped files
+// in, and undo the last of those. Everything that changes the disk follows the
+// same rules: a plan the person has seen (a menu label or a confirmation), a
+// journal line written first, nothing replaced, nothing deleted (undo moves to
+// the trash). No Electron imports here: the dialogs, the trash and the
+// notifications are passed in, so this is tested against a real temp folder.
+
+const LOCAL = "local";
+const APP_LIST_TTL_MS = 60_000;
+const PROGRESS_EVERY_MS = 250;
+
+export interface FileOpsDeps {
+  platform: NodeJS.Platform;
+  volumes: { list(): Promise<Volume[]>; find(id: string): Volume | null };
+  journal: Journal;
+  /** Ask the person; true means go ahead. */
+  confirm(question: { message: string; detail: string; accept: string }): Promise<boolean>;
+  /** Move to the OS trash. */
+  trash(absPath: string): Promise<void>;
+  /** The default app. Resolves to "" on success or an error message. */
+  openDefault(absPath: string): Promise<string>;
+  /** macOS: let the person pick an app bundle; null if they cancel. */
+  chooseMacApp(): Promise<string | null>;
+  notify(notice: Notice): void;
+  /** Replaceable in tests. */
+  listApps?: (filePath: string, platform: NodeJS.Platform) => Promise<AppHandler[]>;
+  launch?: typeof launch;
+  archive?: (command: ArchiveCommand) => Promise<void>;
+}
+
+export interface FileOps {
+  open(ref: EntryRef): Promise<void>;
+  openWithList(ref: EntryRef): Promise<OpenWithApp[]>;
+  openWith(ref: EntryRef, appId: string): Promise<void>;
+  chooseApp(ref: EntryRef): Promise<void>;
+  compress(refs: EntryRef[]): Promise<EntryRef>;
+  copyIn(
+    dest: EntryRef,
+    paths: string[],
+  ): Promise<{ status: "copied" | "cancelled"; count: number }>;
+  undoLast(): Promise<{ status: "undone" | "nothing" | "cancelled"; count: number }>;
+}
+
+const lower = (names: string[]) => new Set(names.map((n) => n.toLowerCase()));
+const plural = (n: number, one: string, many: string) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+export function createFileOps(deps: FileOpsDeps): FileOps {
+  const find = deps.listApps ?? listApps;
+  const start = deps.launch ?? launch;
+  const archive = deps.archive ?? runArchive;
+  const trashName = deps.platform === "win32" ? "Recycle Bin" : "Trash";
+  const appCache = new Map<string, { at: number; apps: AppHandler[] }>();
+
+  async function resolve(ref: EntryRef): Promise<{ volume: Volume; abs: string }> {
+    if (ref.sourceId !== LOCAL) throw new SourceError("invalid", "Not a local item");
+    await deps.volumes.list();
+    const volume = deps.volumes.find(ref.volumeId);
+    if (!volume) throw new SourceError("offline", "This drive is no longer connected");
+    return { volume, abs: await resolveRealInVolume(volume.mountPath, ref.path) };
+  }
+
+  const entry = (
+    id: string,
+    action: JournalEntry["action"],
+    status: JournalEntry["status"],
+    ops: JournalEntry["ops"],
+    undoneAt: string | null = null,
+  ): JournalEntry => ({
+    id,
+    at: new Date().toISOString(),
+    by: null,
+    action,
+    status,
+    ops,
+    undoneAt,
+  });
+
+  /** A plain file that isn't a program: the only thing Open and Open with will touch. */
+  async function openableFile(ref: EntryRef): Promise<string> {
+    const { abs } = await resolve(ref);
+    const stats = await fs.lstat(abs).catch(() => null);
+    if (!stats?.isFile()) throw new SourceError("invalid", "Only files can be opened this way");
+    if (isProgramName(path.basename(abs)) || isProgramName(path.basename(ref.path))) {
+      throw new SourceError(
+        "denied",
+        "Maiden Vault doesn't run programs. Use Show in File Explorer instead.",
+      );
+    }
+    return abs;
+  }
+
+  async function appsFor(abs: string): Promise<AppHandler[]> {
+    const key = path.extname(abs).toLowerCase();
+    const hit = appCache.get(key);
+    if (hit && Date.now() - hit.at < APP_LIST_TTL_MS) return hit.apps;
+    const apps = await find(abs, deps.platform);
+    appCache.set(key, { at: Date.now(), apps });
+    return apps;
+  }
+
+  const refFor = (volumeId: string, relPath: string): EntryRef => ({
+    sourceId: LOCAL,
+    volumeId,
+    path: relPath,
+  });
+
+  /** Progress text no more than four times a second. */
+  function progressReporter(label: string) {
+    let last = 0;
+    return (done: number, total: number) => {
+      const now = Date.now();
+      if (now - last < PROGRESS_EVERY_MS) return;
+      last = now;
+      const percent = total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0;
+      deps.notify({ text: `${label} ${percent}%`, tone: "progress", refresh: false });
+    };
+  }
+
+  return {
+    async open(ref) {
+      const abs = await openableFile(ref);
+      if ((await deps.openDefault(abs)) !== "") {
+        throw new SourceError("internal", "This file couldn't be opened");
+      }
+    },
+
+    async openWithList(ref) {
+      const abs = await openableFile(ref);
+      return (await appsFor(abs)).map((app) => ({ id: app.path, name: app.name }));
+    },
+
+    async openWith(ref, appId) {
+      const abs = await openableFile(ref);
+      const wanted = deps.platform === "win32" ? appId.toLowerCase() : appId;
+      const app = (await appsFor(abs)).find(
+        (a) => (deps.platform === "win32" ? a.path.toLowerCase() : a.path) === wanted,
+      );
+      // Only a program this module listed for this kind of file is ever started.
+      if (!app) throw new SourceError("invalid", "That app isn't available for this file");
+      await start(launchCommand(deps.platform, app.path, abs));
+    },
+
+    async chooseApp(ref) {
+      const abs = await openableFile(ref);
+      if (deps.platform === "win32") {
+        await start(windowsChooser(abs));
+        return;
+      }
+      if (deps.platform === "darwin") {
+        const app = await deps.chooseMacApp();
+        if (app === null) return;
+        const isBundle =
+          app.endsWith(".app") && (await fs.stat(app).catch(() => null))?.isDirectory();
+        if (!isBundle || isInterpreter(app, "darwin")) {
+          throw new SourceError("invalid", "That isn't an app Maiden Vault can open files with");
+        }
+        await start(launchCommand("darwin", app, abs));
+        return;
+      }
+      throw new SourceError(
+        "notImplemented",
+        "Choosing a program isn't available on this system yet",
+      );
+    },
+
+    async compress(refs) {
+      const first = refs[0];
+      if (!first) throw new SourceError("invalid", "Nothing to zip");
+      const folderRel = parentRelPath(first.path);
+      if (refs.some((r) => r.volumeId !== first.volumeId || parentRelPath(r.path) !== folderRel)) {
+        throw new SourceError("invalid", "Zip items from one folder at a time");
+      }
+      const resolved = await Promise.all(refs.map(resolve));
+      const volume = resolved[0]?.volume;
+      if (!volume) throw new SourceError("invalid", "Nothing to zip");
+      if (volume.readOnly) throw new SourceError("denied", "This drive is read-only");
+
+      const parentAbs = path.dirname(resolved[0]?.abs ?? "");
+      if (resolved.some((r) => path.dirname(r.abs).toLowerCase() !== parentAbs.toLowerCase())) {
+        throw new SourceError("invalid", "Zip items from one folder at a time");
+      }
+      const sources = await Promise.all(
+        resolved.map(async (r) => {
+          const stats = await fs.lstat(r.abs).catch(() => null);
+          if (!stats) throw new SourceError("notFound", "That item isn't there any more");
+          return { name: path.basename(r.abs), isFolder: stats.isDirectory() };
+        }),
+      );
+
+      const planned = freeName(
+        zipNameFor(sources, path.basename(parentAbs)),
+        (
+          (taken) => (n: string) =>
+            taken.has(n.toLowerCase())
+        )(lower(await fs.readdir(parentAbs))),
+      );
+      const id = randomUUID();
+      const plannedRef = refFor(first.volumeId, joinRelPath(folderRel, planned));
+      // Written before anything happens.
+      await deps.journal.append(
+        entry(id, "create", "planned", [{ from: first, to: plannedRef, fingerprint: null }]),
+      );
+      deps.notify({ text: `Compressing to “${planned}”…`, tone: "progress", refresh: false });
+
+      // Built under a hidden temporary name, then moved into place, so a half-made zip never wears the real name.
+      const temp = path.join(parentAbs, `.vault-${id.slice(0, 8)}.zip`);
+      try {
+        await archive(
+          archiveCommand(
+            deps.platform,
+            temp,
+            parentAbs,
+            sources.map((s) => s.name),
+          ),
+        );
+        // Choose the name again now, in case something with that name appeared meanwhile.
+        const nowTaken = lower(await fs.readdir(parentAbs));
+        const finalName = freeName(planned, (n) => nowTaken.has(n.toLowerCase()));
+        const finalAbs = path.join(parentAbs, finalName);
+        await fs.rename(temp, finalAbs);
+        const stats = await fs.stat(finalAbs);
+        const finalRef = refFor(first.volumeId, joinRelPath(folderRel, finalName));
+        await deps.journal.append(
+          entry(id, "create", "done", [
+            {
+              from: first,
+              to: finalRef,
+              fingerprint: `${stats.size}:${Math.round(stats.mtimeMs)}`,
+            },
+          ]),
+        );
+        deps.notify({
+          text: `Created “${finalName}” (${formatBytes(stats.size)})`,
+          tone: "done",
+          refresh: true,
+        });
+        return finalRef;
+      } catch (e) {
+        if (
+          await fs.lstat(temp).then(
+            () => true,
+            () => false,
+          )
+        )
+          await deps.trash(temp).catch(() => {});
+        await deps.journal
+          .append(entry(id, "create", "failed", [{ from: first, to: null, fingerprint: null }]))
+          .catch(() => {});
+        deps.notify({ text: "The zip couldn't be made.", tone: "error", refresh: true });
+        throw e;
+      }
+    },
+
+    async copyIn(dest, paths) {
+      const { volume, abs: destAbs } = await resolve(dest);
+      if (volume.readOnly) throw new SourceError("denied", "This drive is read-only");
+      if (!(await fs.lstat(destAbs).catch(() => null))?.isDirectory()) {
+        throw new SourceError("invalid", "Drop files onto a folder");
+      }
+      const plan = await planCopy(destAbs, paths);
+      if (plan.items.length === 0)
+        throw new SourceError("invalid", "There was nothing there to copy");
+
+      // The plan the person approves: what, from where, to where, under what name.
+      const folderName = path.basename(destAbs) || volume.name;
+      const shown = plan.items.slice(0, 8).map((item) => {
+        const original = path.basename(item.src);
+        return item.destName === original
+          ? `• ${original}`
+          : `• ${original} → saved as ${item.destName} (that name is taken)`;
+      });
+      if (plan.items.length > 8)
+        shown.push(`…and ${plural(plan.items.length - 8, "more item", "more items")}`);
+      const detail = [
+        shown.join("\n"),
+        `${plural(plan.fileCount, "file", "files")}, ${formatBytes(plan.bytes)}.`,
+        plan.skipped > 0
+          ? `${plural(plan.skipped, "link or unreadable item", "links or unreadable items")} will be left out.`
+          : "",
+        "Nothing is replaced. You can undo this from File ▸ Undo Last File Change.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const approved = await deps.confirm({
+        message: `Copy ${plural(plan.items.length, "item", "items")} into “${folderName}”?`,
+        detail,
+        accept: "Copy",
+      });
+      if (!approved) return { status: "cancelled", count: 0 };
+
+      const volumes = await deps.volumes.list();
+      const toRef = (name: string) => refFor(dest.volumeId, joinRelPath(dest.path, name));
+      const fromRef = (src: string): EntryRef | null => {
+        const place = locateAbsolutePath(volumes, src, deps.platform);
+        return place ? refFor(place.volumeId, place.path) : null;
+      };
+      const id = randomUUID();
+      await deps.journal.append(
+        entry(
+          id,
+          "copy",
+          "planned",
+          plan.items.map((item) => ({
+            from: fromRef(item.src),
+            to: toRef(item.destName),
+            fingerprint: null,
+          })),
+        ),
+      );
+
+      const made: CopiedItem[] = [];
+      const report = progressReporter(`Copying into “${folderName}”…`);
+      try {
+        await runCopy(plan, {
+          onProgress: report,
+          onItemDone: (item) => made.push(item),
+          discard: (p) => deps.trash(p),
+        });
+      } catch (e) {
+        // Whatever was finished stays, is recorded, and can be undone.
+        const ops = plan.items
+          .filter((item) => made.some((m) => m.destName === item.destName))
+          .map((item) => ({
+            from: fromRef(item.src),
+            to: toRef(item.destName),
+            fingerprint: made.find((m) => m.destName === item.destName)?.fingerprint ?? null,
+          }));
+        await deps.journal
+          .append(entry(id, "copy", ops.length > 0 ? "done" : "failed", ops))
+          .catch(() => {});
+        deps.notify({
+          text: `The copy stopped after ${plural(made.length, "item", "items")}.`,
+          tone: "error",
+          refresh: true,
+        });
+        throw e;
+      }
+
+      await deps.journal.append(
+        entry(
+          id,
+          "copy",
+          "done",
+          plan.items.map((item) => ({
+            from: fromRef(item.src),
+            to: toRef(item.destName),
+            fingerprint: made.find((m) => m.destName === item.destName)?.fingerprint ?? null,
+          })),
+        ),
+      );
+      deps.notify({
+        text: `Copied ${plural(made.length, "item", "items")} into “${folderName}”`,
+        tone: "done",
+        refresh: true,
+      });
+      return { status: "copied", count: made.length };
+    },
+
+    async undoLast() {
+      const last = await deps.journal.lastUndoable();
+      if (!last) {
+        deps.notify({ text: "There's nothing to undo.", tone: "done", refresh: false });
+        return { status: "nothing", count: 0 };
+      }
+
+      // What can still be moved to the trash, and what has changed since.
+      const targets: { abs: string; name: string }[] = [];
+      let changed = 0;
+      for (const op of last.ops) {
+        if (!op.to) continue;
+        try {
+          const { abs } = await resolve(op.to);
+          const stats = await fs.lstat(abs).catch(() => null);
+          if (!stats) continue; // already gone
+          const same =
+            op.fingerprint === null ||
+            op.fingerprint === "dir" ||
+            op.fingerprint === `${stats.size}:${Math.round(stats.mtimeMs)}`;
+          if (same) targets.push({ abs, name: path.basename(abs) });
+          else changed += 1;
+        } catch {
+          changed += 1; // drive not connected, or the path no longer resolves
+        }
+      }
+
+      const what = last.action === "create" ? "zip" : "copy";
+      const approved = await deps.confirm({
+        message: `Undo the last ${what}?`,
+        detail: [
+          targets.length > 0
+            ? `These will be moved to the ${trashName}:\n${targets
+                .slice(0, 8)
+                .map((t) => `• ${t.name}`)
+                .join("\n")}${targets.length > 8 ? `\n…and ${targets.length - 8} more` : ""}`
+            : "There is nothing left to move.",
+          changed > 0
+            ? `${plural(changed, "item", "items")} changed since or can't be reached, so ${changed === 1 ? "it is" : "they are"} left alone.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        accept: `Move to ${trashName}`,
+      });
+      if (!approved) return { status: "cancelled", count: 0 };
+
+      // Recorded before the first item is moved.
+      await deps.journal.append({
+        ...last,
+        at: new Date().toISOString(),
+        undoneAt: new Date().toISOString(),
+      });
+      let moved = 0;
+      for (const target of targets) {
+        try {
+          await deps.trash(target.abs);
+          moved += 1;
+        } catch {
+          changed += 1;
+        }
+      }
+      deps.notify({
+        text:
+          `Moved ${plural(moved, "item", "items")} to the ${trashName}` +
+          (changed > 0 ? `; ${changed} left alone` : ""),
+        tone: changed > 0 ? "error" : "done",
+        refresh: true,
+      });
+      return { status: "undone", count: moved };
+    },
+  };
+}

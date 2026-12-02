@@ -214,11 +214,21 @@ export const organizePlanSchema = z.object({
 ```ts
 export const journalEntrySchema = z.object({
   id: z.string(), at: z.string(), by: z.string().nullable(),
-  action: z.enum(["rename", "move", "copy", "trash", "relink", "metaEdit"]),  // "trash" = moved to the OS trash; Vault never deletes
-  ops: z.array(z.object({ from: entryRefSchema, to: entryRefSchema.nullable(), fingerprint: z.string().nullable() })),
+  action: z.enum(["rename", "move", "copy", "create", "trash", "relink", "metaEdit"]),  // "trash" = moved to the OS trash; Vault never deletes; "create" = a new file Vault made (a zip)
+  status: z.enum(["planned", "done", "failed"]),  // written "planned" before the change, again after
+  ops: z.array(z.object({
+    from: entryRefSchema.nullable(),  // null when a dropped-in source isn't on a drive Vault knows
+    to: entryRefSchema.nullable(),
+    fingerprint: z.string().nullable(),  // "size:mtimeMs" of what was created, so undo can tell if it changed
+  })),
   undoneAt: z.string().nullable(),
 });
 ```
+
+The journal is a file of these entries, one JSON line each, in the app's own data folder
+(`journal.jsonl`), append-only; the last line for an `id` is its current state. Today it records
+zips and copies dropped in; undo (File ▸ Undo Last File Change) moves what was created to the OS
+trash, and leaves alone anything that has changed since.
 
 ## MaidenPlayer playlist (written by Vault, owned by MaidenPlayer)
 

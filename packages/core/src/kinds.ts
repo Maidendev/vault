@@ -71,6 +71,58 @@ export function kindForName(name: string, isFolder: boolean): EntryKind {
   return KIND_BY_EXT[name.slice(dot + 1).toLowerCase()] ?? "other";
 }
 
+// Things that run when they're opened: programs, scripts, installers, shortcuts
+// and macOS app bundles. Vault shows them but never launches them, and never
+// hands one to "Open with".
+const PROGRAM_EXT = new Set([
+  "exe",
+  "com",
+  "bat",
+  "cmd",
+  "msi",
+  "msp",
+  "scr",
+  "pif",
+  "lnk",
+  "url",
+  "reg",
+  "ps1",
+  "psm1",
+  "vbs",
+  "vbe",
+  "js",
+  "jse",
+  "wsf",
+  "wsh",
+  "hta",
+  "cpl",
+  "dll",
+  "jar",
+  "msc",
+  "scf",
+  "inf",
+  "application",
+  "gadget",
+  "appref-ms",
+  "settingcontent-ms",
+  "app",
+  "command",
+  "sh",
+  "bash",
+  "pkg",
+  "dmg",
+  "workflow",
+  "action",
+  "appimage",
+]);
+
+export function isProgramName(name: string): boolean {
+  // Windows ignores trailing dots and spaces, so "evil.exe." is still evil.exe.
+  const trimmed = name.replace(/[. ]+$/, "");
+  const dot = trimmed.lastIndexOf(".");
+  return dot > 0 && PROGRAM_EXT.has(trimmed.slice(dot + 1).toLowerCase());
+}
+
 // Files the operating systems scatter around that nobody wants to see.
 const JUNK_NAMES = new Set(
   [

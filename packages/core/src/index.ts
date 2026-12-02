@@ -6,6 +6,7 @@ export * from "./source";
 export * from "./favorites";
 export * from "./paths";
 export * from "./kinds";
+export * from "./names";
 export * from "./media-types";
 export * from "./media-url";
 export * from "./byte-range";

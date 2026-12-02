@@ -1,4 +1,4 @@
-import type { EntryRef, MenuCommand, MenuState } from "@maiden-vault/core";
+import type { EntryRef, MenuCommand, MenuState, Notice, OpenWithApp } from "@maiden-vault/core";
 
 /**
  * What a desktop shell gives the UI besides files: the menu bar and the
@@ -12,6 +12,21 @@ export interface VaultHost {
   setMenuState(state: MenuState): void;
   reveal(ref: EntryRef): Promise<void>;
   copyPath(ref: EntryRef): Promise<void>;
+  /** Open a file in its default app. Rejects with a readable message if it can't (a program, say). */
+  open(ref: EntryRef): Promise<void>;
+  /** The apps that can open this file, for "Open with". */
+  openWithApps(ref: EntryRef): Promise<OpenWithApp[]>;
+  openWith(ref: EntryRef, appId: string): Promise<void>;
+  /** "Choose another program…": the system's own chooser. */
+  chooseApp(ref: EntryRef): Promise<void>;
+  /** Zip items from one folder beside them. Progress and the result arrive as notices. */
+  compress(refs: EntryRef[]): Promise<void>;
+  /** Copy files dropped from outside into a folder; the person confirms first. */
+  dropFiles(dest: EntryRef, files: File[]): Promise<void>;
+  /** Start dragging items out to other apps (Explorer, Finder, Maiden, Premiere…). */
+  startDrag(refs: EntryRef[]): void;
+  /** Progress and results of zips and copies. Returns the unsubscribe. */
+  onNotice(cb: (notice: Notice) => void): () => void;
   /** "Show in File Explorer" or "Reveal in Finder". */
   readonly revealLabel: string;
 }

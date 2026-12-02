@@ -207,11 +207,26 @@ test("journal: files go to the trash, never deleted", () => {
     at: "2026-11-26T07:30:00.000Z",
     by: null,
     action: "trash",
+    status: "done",
     ops: [{ from: ref, to: null, fingerprint: null }],
     undoneAt: null,
   };
   assert.equal(journalEntrySchema.safeParse(entry).success, true);
   assert.equal(journalEntrySchema.safeParse({ ...entry, action: "delete" }).success, false);
+  // A change is written as "planned" first; anything else isn't a state.
+  assert.equal(journalEntrySchema.safeParse({ ...entry, status: "planned" }).success, true);
+  assert.equal(journalEntrySchema.safeParse({ ...entry, status: "maybe" }).success, false);
+  assert.equal(journalEntrySchema.safeParse({ ...entry, status: undefined }).success, false);
+  // A zip Vault made, and a copy whose source isn't on a known drive.
+  assert.equal(journalEntrySchema.safeParse({ ...entry, action: "create" }).success, true);
+  assert.equal(
+    journalEntrySchema.safeParse({
+      ...entry,
+      action: "copy",
+      ops: [{ from: null, to: ref, fingerprint: "100:1700000000000" }],
+    }).success,
+    true,
+  );
 });
 
 test("the MaidenPlayer playlist from DATA_MODEL.md", () => {

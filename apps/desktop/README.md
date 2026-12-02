@@ -32,6 +32,7 @@ Installers (electron-builder, signing) aren't set up yet.
 | `src/main/media/protocol.ts` | The `vault-media://` protocol: files with byte ranges, and cached pictures. Read-only. |
 | `src/main/media/thumbnails.ts` | Makes and caches pictures: in-process for PNG / JPEG, QuickLook on macOS, otherwise ffmpeg. Four at a time. |
 | `src/main/media/ffmpeg.ts` | The bundled ffmpeg: one frame as a JPEG. Argument arrays only; `posterArgs` is tested. |
+| `src/main/ops/` | What Vault does to files on request, with no Electron imports so it's tested on a real folder: `index.ts` (open, Open with, zip, drop-in copy, undo; every change is planned, confirmed or labelled, journaled first, never overwrites, never deletes), `copy.ts`, `compress.ts` (OS `tar` / `ditto` / `zip`), `openwith.ts` (registry on Windows, NSWorkspace on macOS), `journal.ts` (append-only `journal.jsonl`). |
 | `src/main/menu.ts` | The native menu bar. Sends commands to the page; takes back what's on screen so items grey out and tick. |
 | `src/main/updater.ts` | Help ▸ Check for Updates: reads a JSON feed over HTTPS and offers the download page. |
 | `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
@@ -51,6 +52,9 @@ Installers (electron-builder, signing) aren't set up yet.
 - `vault-media://` never takes a file path: only a drive id and volume-relative segments,
   checked the same way as listings, and it refuses links, anything that isn't a plain file,
   and any kind that isn't video, audio or image. It is read-only.
+- Open and Open with refuse programs, scripts, installers and shortcuts (`isProgramName` in
+  core), launch only an app the main process listed for that file type, and pass the file as
+  the program's only argument (no shell). A drop-in copy lists what it will do and asks first.
 - ffmpeg is the bundled binary, run with an argument array (the input is passed as
   `file:<path>`), never through a shell.
 - Check for Updates talks only to an HTTPS feed address, sends nothing but the request, and

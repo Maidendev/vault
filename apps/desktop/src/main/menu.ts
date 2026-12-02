@@ -19,6 +19,8 @@ interface MenuDeps {
   getWindow: () => BrowserWindow | null;
   volumes: VolumeService;
   updates: UpdateService;
+  /** File ▸ Undo Last File Change. Asks the person first. */
+  undoLast: () => Promise<unknown>;
 }
 
 export interface MenuController {
@@ -102,9 +104,21 @@ export function installMenu(deps: MenuDeps): MenuController {
           click: () => void openFolder(),
         },
         {
-          label: "Open Selected Folder",
-          enabled: s.selectionIsFolder,
+          // A folder opens in Vault; a file opens in its default app.
+          label: "Open",
+          enabled: s.hasSelection,
           click: run("file.open"),
+        },
+        separator,
+        {
+          label: "Compress to Zip",
+          enabled: s.hasSelection,
+          click: run("file.compress"),
+        },
+        {
+          label: "Undo Last File Change",
+          accelerator: "CommandOrControl+Alt+Z",
+          click: () => void deps.undoLast(),
         },
         separator,
         {

@@ -6,6 +6,7 @@ import {
   defaultLayout,
   isFavorite,
   isHidden,
+  isProgramName,
   joinRelPath,
   movePanel,
   parentRelPath,
@@ -13,12 +14,15 @@ import {
   relPathSegments,
   removeFavorite,
   togglePanel,
+  zipNameFor,
   type Entry,
   type EntryRef,
   type Favorite,
   type FavoritesStore,
   type MenuCommand,
   type MenuState as MenuBarState,
+  type Notice,
+  type OpenWithApp,
   type PanelId,
   type Source,
   type Volume,
@@ -31,7 +35,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Eye, Info, PanelLeft, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Breadcrumb } from "./browse/Breadcrumb";
 import { EntryGrid } from "./browse/EntryGrid";
 import { PanelToggles, ThumbSizeSlider } from "./browse/FilesToolbar";
@@ -46,7 +50,7 @@ import { Sidebar } from "./shell/Sidebar";
 import { TopBar } from "./shell/TopBar";
 import type { PanelSpec } from "./shell/Workspace";
 import { parseBool, usePersisted } from "./storage";
-import { describeError, plural } from "./util";
+import { cx, describeError, plural } from "./util";
 
 interface VaultAppProps {
   /** Where files come from: LocalSource on desktop, MockSource (later CloudSource) on the web. */
@@ -112,7 +116,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: Notice["tone"] } | null>(null);
 
   // Remembered between sessions on this computer.
   const [layout, setLayout] = usePersisted("vault.layout.v1", parseLayout, defaultLayout);
@@ -131,7 +135,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   };
 
   useEffect(() => {
-    if (notice === null) return;
+    if (notice === null || notice.tone === "progress") return;
     const timer = window.setTimeout(() => setNotice(null), 5_000);
     return () => window.clearTimeout(timer);
   }, [notice]);
@@ -193,9 +197,12 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     browser.navigate(to);
   };
   const open = (entry: Entry) => {
-    if (entry.kind === "folder" && location) {
-      go({ volumeId: location.volumeId, path: joinRelPath(location.path, entry.name) });
+    if (entry.kind === "folder") {
+      if (location)
+        go({ volumeId: location.volumeId, path: joinRelPath(location.path, entry.name) });
+      return;
     }
+    if (host) attempt(() => host.open(entry.ref), "Couldn't open that file.");
   };
 
   // The folder Pin acts on: the selected folder, otherwise the one that's open.
@@ -213,7 +220,9 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     );
 
   const attempt = (action: () => Promise<void>, failure: string) => {
-    action().catch(() => setNotice(failure));
+    action().catch((e: unknown) =>
+      setNotice({ text: e instanceof SourceError ? e.message : failure, tone: "error" }),
+    );
   };
   const reveal = (ref: EntryRef) => {
     if (host) attempt(() => host.reveal(ref), "Couldn't show that in the file manager.");
@@ -222,36 +231,105 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     if (host) attempt(() => host.copyPath(ref), "Couldn't copy that path.");
   };
 
-  // Right-click on an item in the Files area.
+  const menuToken = useRef(0);
+  const compress = (refs: EntryRef[]) => {
+    if (host) attempt(() => host.compress(refs), "The zip couldn't be made.");
+  };
+
+  /**
+   * The right-click items for an entry. `apps` is the "Open with" list, or null
+   * while it's still being looked up. The labels are the plan: "Compress to
+   * “X.zip”" says what will be made and where.
+   */
+  const entryMenuItems = (entry: Entry, apps: OpenWithApp[] | null): MenuItem[] => {
+    const line: MenuItem = { label: "", separator: true };
+    const isFolder = entry.kind === "folder";
+    const desktop = host;
+    const opening: MenuItem[] = [];
+    if (isFolder) {
+      opening.push({ label: "Open", onSelect: () => open(entry) });
+    } else if (desktop && !isProgramName(entry.name)) {
+      opening.push({ label: "Open", onSelect: () => open(entry) });
+      const choices: MenuItem[] =
+        apps === null
+          ? [{ label: "Looking for apps…", disabled: true }]
+          : apps.length === 0
+            ? [{ label: "No apps found", disabled: true }]
+            : apps.map((app) => ({
+                label: app.name,
+                onSelect: () =>
+                  attempt(
+                    () => desktop.openWith(entry.ref, app.id),
+                    `Couldn't open it with ${app.name}.`,
+                  ),
+              }));
+      opening.push({
+        label: "Open with",
+        children: [
+          ...choices,
+          line,
+          {
+            label: "Choose another program…",
+            onSelect: () =>
+              attempt(() => desktop.chooseApp(entry.ref), "Couldn't open the program chooser."),
+          },
+        ],
+      });
+    }
+    const making: MenuItem[] = desktop
+      ? [
+          {
+            label: `Compress to “${zipNameFor([{ name: entry.name, isFolder }], "")}”`,
+            onSelect: () => compress([entry.ref]),
+          },
+        ]
+      : [];
+    const pinning: MenuItem[] = isFolder
+      ? [
+          isFavorite(allFavorites, entry.ref)
+            ? {
+                label: "Remove from Favorites",
+                onSelect: () => saveFavorites(removeFavorite(allFavorites, entry.ref)),
+              }
+            : {
+                label: "Pin to Favorites",
+                onSelect: () =>
+                  saveFavorites(addFavorite(allFavorites, { ref: entry.ref, name: entry.name })),
+              },
+        ]
+      : [];
+    const finding: MenuItem[] = desktop
+      ? [
+          { label: desktop.revealLabel, onSelect: () => reveal(entry.ref) },
+          { label: "Copy Path", onSelect: () => copyPath(entry.ref) },
+        ]
+      : [];
+    return [opening, making, pinning, finding]
+      .filter((group) => group.length > 0)
+      .flatMap((group, i) => (i === 0 ? group : [line, ...group]));
+  };
+
+  // Right-click on an item in the Files area. "Open with" fills in once the apps are known.
   const entryMenu = (entry: Entry, x: number, y: number) => {
     setSelectedPath(entry.ref.path);
-    const items: MenuItem[] = [];
-    if (entry.kind === "folder") {
-      items.push({ label: "Open", onSelect: () => open(entry) });
-      items.push(
-        isFavorite(allFavorites, entry.ref)
-          ? {
-              label: "Remove from Favorites",
-              onSelect: () => saveFavorites(removeFavorite(allFavorites, entry.ref)),
-            }
-          : {
-              label: "Pin to Favorites",
-              onSelect: () =>
-                saveFavorites(addFavorite(allFavorites, { ref: entry.ref, name: entry.name })),
-            },
-      );
-    }
-    if (host) {
-      items.push({ label: host.revealLabel, onSelect: () => reveal(entry.ref) });
-      items.push({ label: "Copy Path", onSelect: () => copyPath(entry.ref) });
-    }
+    const token = ++menuToken.current;
+    const lookup = host !== undefined && entry.kind !== "folder" && !isProgramName(entry.name);
+    const items = entryMenuItems(entry, lookup ? null : []);
     if (items.length > 0) setMenu({ x, y, items });
+    if (lookup && host) {
+      const fill = (apps: OpenWithApp[]) => {
+        if (menuToken.current !== token) return; // a different menu is open by now
+        setMenu((m) => (m ? { ...m, items: entryMenuItems(entry, apps) } : m));
+      };
+      host.openWithApps(entry.ref).then(fill, () => fill([]));
+    }
   };
 
   // Right-click on a favorite in the sidebar.
   const openFavorite = (favorite: Favorite) =>
     go({ volumeId: favorite.ref.volumeId, path: favorite.ref.path });
   const favoriteMenu = (favorite: Favorite, x: number, y: number) => {
+    menuToken.current += 1;
     setMenu({
       x,
       y,
@@ -325,6 +403,9 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       case "file.open":
         if (selected) open(selected);
         return;
+      case "file.compress":
+        if (selected) compress([selected.ref]);
+        return;
       case "file.pin.toggle":
         if (pinTarget) togglePin(pinTarget);
         return;
@@ -344,6 +425,16 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   const latestCommand = useRef(onCommand);
   latestCommand.current = onCommand;
   useEffect(() => host?.onCommand((command) => latestCommand.current(command)), [host]);
+
+  // Progress and results of zips and copies; folders are read again when something changed.
+  useEffect(
+    () =>
+      host?.onNotice((n) => {
+        setNotice({ text: n.text, tone: n.tone });
+        if (n.refresh) void queryClient.invalidateQueries({ queryKey: ["list", source.id] });
+      }),
+    [host, queryClient, source.id],
+  );
 
   // Tell the menu what's on screen, so items grey out and tick. The key is the
   // state serialised: it changes exactly when something the menu shows changes.
@@ -419,9 +510,49 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         onMenu={entryMenu}
         onBackground={() => setSelectedPath(null)}
         onNearEnd={nearEnd}
+        onDragOut={host ? (entry) => host.startDrag([entry.ref]) : undefined}
       />
     );
   }
+
+  // ----- Dropping files in from other apps -----
+  // Onto the Files area copies into this folder; onto a folder card, into that folder.
+  // The main process asks the person to confirm before anything is copied.
+  const hovered = useRef<Element | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+  const folderUnder = (target: EventTarget): HTMLElement | null =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-entry-kind="folder"]') : null;
+  const stopHover = () => {
+    hovered.current?.removeAttribute("data-drop-target");
+    hovered.current = null;
+    setDropActive(false);
+  };
+  const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!host || !dir || !carriesFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    const folder = folderUnder(e.target);
+    if (folder !== hovered.current) {
+      hovered.current?.removeAttribute("data-drop-target");
+      folder?.setAttribute("data-drop-target", "true");
+      hovered.current = folder;
+    }
+    setDropActive(folder === null);
+  };
+  const onDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) stopHover();
+  };
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!host || !dir || !carriesFiles(e)) return;
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files);
+    const into = folderUnder(e.target)?.dataset.entryPath;
+    stopHover();
+    if (files.length === 0) return;
+    const target: EntryRef = into !== undefined ? { ...dir, path: into } : dir;
+    attempt(() => host.dropFiles(target, files), "Couldn't copy those files.");
+  };
 
   const panels: Record<PanelId, PanelSpec> = {
     locations: {
@@ -482,37 +613,67 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
           />
         }
       >
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-card-border px-[18px] py-2.5 max-[560px]:px-3">
-          <div className="min-w-0 flex-1 basis-[110px]">
-            <h1 className="m-0 truncate text-[17px] font-bold" data-folder-title>
-              {title ?? "Files"}
-            </h1>
-            <div className="truncate text-xs text-muted-foreground">
-              {listing.isSuccess ? summary : " "}
+        <div
+          className="relative flex min-h-0 flex-1 flex-col"
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-card-border px-[18px] py-2.5 max-[560px]:px-3">
+            <div className="min-w-0 flex-1 basis-[110px]">
+              <h1 className="m-0 truncate text-[17px] font-bold" data-folder-title>
+                {title ?? "Files"}
+              </h1>
+              <div className="truncate text-xs text-muted-foreground">
+                {listing.isSuccess ? summary : " "}
+              </div>
+            </div>
+            <div className="flex items-center gap-3" title={SIZE_HINT}>
+              <ThumbSizeSlider step={sizeStep} onChange={changeStep} />
+              <PanelToggles isShown={shown} onToggle={togglePanelFor} />
             </div>
           </div>
-          <div className="flex items-center gap-3" title={SIZE_HINT}>
-            <ThumbSizeSlider step={sizeStep} onChange={changeStep} />
-            <PanelToggles isShown={shown} onToggle={togglePanelFor} />
-          </div>
+          {content}
+          {listing.isSuccess && (
+            <div
+              aria-live="polite"
+              className="flex items-center gap-3 border-t border-card-border px-[18px] py-2 text-xs text-muted-foreground max-[560px]:px-3"
+            >
+              <span className="truncate">
+                {selected
+                  ? `1 of ${plural(total, "item", "items")} selected`
+                  : plural(total, "item", "items")}
+              </span>
+              {notice && (
+                <span
+                  className={cx(
+                    "ml-auto truncate",
+                    notice.tone === "error"
+                      ? "text-error-text"
+                      : notice.tone === "done"
+                        ? "text-success-text"
+                        : "text-foreground",
+                  )}
+                >
+                  {notice.text}
+                </span>
+              )}
+              {!notice && listing.isFetchingNextPage && (
+                <span className="ml-auto">Loading more…</span>
+              )}
+            </div>
+          )}
+          {dropActive && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-2 z-20 flex items-end justify-center rounded-card border-2 border-dashed border-ring bg-primary/10 pb-6"
+            >
+              <span className="rounded-button bg-popover px-3 py-1.5 text-sm font-semibold shadow-lg">
+                Drop to copy into “{title}”
+              </span>
+            </div>
+          )}
         </div>
-        {content}
-        {listing.isSuccess && (
-          <div
-            aria-live="polite"
-            className="flex items-center gap-3 border-t border-card-border px-[18px] py-2 text-xs text-muted-foreground max-[560px]:px-3"
-          >
-            <span className="truncate">
-              {selected
-                ? `1 of ${plural(total, "item", "items")} selected`
-                : plural(total, "item", "items")}
-            </span>
-            {notice && <span className="ml-auto truncate text-foreground">{notice}</span>}
-            {!notice && listing.isFetchingNextPage && (
-              <span className="ml-auto">Loading more…</span>
-            )}
-          </div>
-        )}
       </AppShell>
     </>
   );

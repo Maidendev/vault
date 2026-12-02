@@ -1,5 +1,13 @@
 import {
   IPC_CHANNELS,
+  compressRequestSchema,
+  compressResponseSchema,
+  copyInRequestSchema,
+  copyInResponseSchema,
+  noticeSchema,
+  openWithListResponseSchema,
+  openWithRequestSchema,
+  startDragRequestSchema,
   entryActionRequestSchema,
   entryActionResponseSchema,
   getFavoritesResponseSchema,
@@ -13,7 +21,7 @@ import {
   setFavoritesResponseSchema,
   type IpcResult,
 } from "@maiden-vault/core";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { z } from "zod";
 import type { VaultBridge } from "../shared/bridge";
 
@@ -26,6 +34,9 @@ const listResult = ipcResultSchema(listResponseSchema);
 const getFavoritesResult = ipcResultSchema(getFavoritesResponseSchema);
 const setFavoritesResult = ipcResultSchema(setFavoritesResponseSchema);
 const entryActionResult = ipcResultSchema(entryActionResponseSchema);
+const openWithListResult = ipcResultSchema(openWithListResponseSchema);
+const compressResult = ipcResultSchema(compressResponseSchema);
+const copyInResult = ipcResultSchema(copyInResponseSchema);
 
 const refused: IpcResult<never> = {
   ok: false,
@@ -103,6 +114,73 @@ const bridge: VaultBridge = {
   setMenuState: (state) => {
     const checked = menuStateSchema.safeParse(state);
     if (checked.success) ipcRenderer.send(IPC_CHANNELS.menuState, checked.data);
+  },
+
+  open: async (ref) => {
+    const checked = entryActionRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(entryActionResult, await ipcRenderer.invoke(IPC_CHANNELS.open, checked.data));
+  },
+
+  openWithList: async (ref) => {
+    const checked = entryActionRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(
+      openWithListResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.openWithList, checked.data),
+    );
+  },
+
+  openWith: async (ref, appId) => {
+    const checked = openWithRequestSchema.safeParse({ ref, appId });
+    if (!checked.success) return refused;
+    return parsed(entryActionResult, await ipcRenderer.invoke(IPC_CHANNELS.openWith, checked.data));
+  },
+
+  chooseApp: async (ref) => {
+    const checked = entryActionRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(
+      entryActionResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.chooseApp, checked.data),
+    );
+  },
+
+  compress: async (refs) => {
+    const checked = compressRequestSchema.safeParse({ refs });
+    if (!checked.success) return refused;
+    return parsed(compressResult, await ipcRenderer.invoke(IPC_CHANNELS.compress, checked.data));
+  },
+
+  copyIn: async (dest, paths) => {
+    const checked = copyInRequestSchema.safeParse({ dest, paths });
+    if (!checked.success) return refused;
+    return parsed(copyInResult, await ipcRenderer.invoke(IPC_CHANNELS.copyIn, checked.data));
+  },
+
+  startDrag: (refs) => {
+    const checked = startDragRequestSchema.safeParse({ refs });
+    if (checked.success) ipcRenderer.send(IPC_CHANNELS.startDrag, checked.data);
+  },
+
+  onNotice: (cb) => {
+    const listener = (_event: unknown, raw: unknown) => {
+      const notice = noticeSchema.safeParse(raw);
+      if (notice.success) cb(notice.data);
+    };
+    ipcRenderer.on(IPC_CHANNELS.notice, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.notice, listener);
+    };
+  },
+
+  // Only files on disk have a path; anything else dropped on the page gives "".
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return "";
+    }
   },
 };
 

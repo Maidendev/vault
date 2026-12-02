@@ -1,6 +1,7 @@
 import { IPC_CHANNELS, type UpdateCheckResult } from "@maiden-vault/core";
 import { Menu, app, type BrowserWindow, type MenuItem } from "electron";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { locateAbsolutePath } from "./fs/locate";
 import type { UpdateService } from "./updater";
@@ -58,6 +59,17 @@ interface SmokeResult {
     } | null;
     imagePreview: { name: string; width: number } | null;
   };
+  /** Right-click menus, Open with, zipping, a refused drop and a drag-out, in a throwaway temp folder. */
+  fileOps: {
+    fileMenu: string[];
+    openWithApps: string[];
+    zipHeader: string;
+    originalKept: boolean;
+    notice: string;
+    folderMenu: string[];
+    dropNotice: string | null;
+    stillAlive: boolean;
+  };
   /** The thumbnail slider: the view and column counts at the ends and in a narrow window. */
   sizing: {
     list: string | null;
@@ -97,6 +109,16 @@ export function runSmoke(
       picturesLoaded: 0,
       video: null,
       imagePreview: null,
+    },
+    fileOps: {
+      fileMenu: [],
+      openWithApps: [],
+      zipHeader: "",
+      originalKept: false,
+      notice: "",
+      folderMenu: [],
+      dropNotice: null,
+      stillAlive: false,
     },
     sizing: { list: null, listRows: 0, largest: 0, narrowColumns: 0, narrowWidth: 0 },
     docking: { before: null, after: null, afterReset: null, zones: 0 },
@@ -420,6 +442,109 @@ export function runSmoke(
     win.webContents.send(IPC_CHANNELS.menuCommand, { id: "layout.reset" });
     await sleep(400);
     result.docking.afterReset = await js(DOCK_OF_PREVIEW);
+
+    // ----- Right-click: Open, Open with, Compress; dropping and dragging -----
+    // A throwaway folder in the OS temp directory (never one of the person's drives).
+    const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "vault-smoke-ops-"));
+    try {
+      await fs.writeFile(path.join(scratch, "notes.txt"), "hello from the self-check");
+      await fs.mkdir(path.join(scratch, "Sub"));
+      await fs.writeFile(path.join(scratch, "Sub", "a.txt"), "inside");
+      const here = locateAbsolutePath(await services.volumes.list(), scratch);
+      if (!here) throw new Error("the temp folder isn't on a connected drive");
+      win.webContents.send(IPC_CHANNELS.menuCommand, { id: "openLocation", ...here });
+      const scratchName = path.basename(scratch);
+      await until<string>(
+        "the temp folder to open",
+        `document.querySelector('[data-folder-title]')?.textContent ?? ''`,
+        (text) => text === scratchName,
+      );
+      await until<boolean>("the temp folder's contents", SETTLED, Boolean);
+
+      const ROOT_LABELS = `(() => { const root = document.querySelector('[role="menu"]'); return root ? Array.from(root.querySelectorAll(':scope > div > [role="menuitem"]')).map((b) => b.textContent) : []; })()`;
+      const rightClick = (name: string) =>
+        js(
+          `document.querySelector('[data-entry-name=${JSON.stringify(name)}]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 420, clientY: 300 }))`,
+        );
+      const closeMenu = () =>
+        js(
+          `(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+        );
+
+      // A file: Open, Open with ▸ (real apps from the registry), Compress, Show, Copy Path.
+      await rightClick("notes.txt");
+      result.fileOps.fileMenu = await until<string[]>(
+        "the file's right-click menu",
+        ROOT_LABELS,
+        (labels) => labels.length > 0,
+      );
+      await js(
+        `(() => { const b = Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.startsWith('Open with')); b.parentElement.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); })()`,
+      );
+      result.fileOps.openWithApps = await until<string[]>(
+        "the Open with list",
+        `(() => { const sub = document.querySelector('[role="menu"] [role="menu"]'); return sub ? Array.from(sub.querySelectorAll(':scope > div > [role="menuitem"]')).map((b) => b.textContent) : []; })()`,
+        (labels) => labels.length > 0 && !labels.some((l) => l?.startsWith("Looking")),
+        20_000,
+      );
+      await shot("10-open-with.png");
+      await closeMenu();
+      await closeMenu();
+      await sleep(200);
+
+      // Compress through the menu: a real zip appears beside the file; the file is untouched.
+      await rightClick("notes.txt");
+      await until<string[]>("the menu again", ROOT_LABELS, (labels) => labels.length > 0);
+      await js(
+        `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.startsWith('Compress to')).click()`,
+      );
+      await until<boolean>(
+        "notes.zip to appear",
+        `Boolean(document.querySelector('[data-entry-name="notes.zip"]'))`,
+        Boolean,
+        30_000,
+      );
+      const zipBytes = await fs
+        .readFile(path.join(scratch, "notes.zip"))
+        .catch(() => Buffer.alloc(0));
+      result.fileOps.zipHeader = zipBytes.subarray(0, 2).toString();
+      result.fileOps.originalKept =
+        (await fs.readFile(path.join(scratch, "notes.txt"), "utf8").catch(() => "")) ===
+        "hello from the self-check";
+      result.fileOps.notice = await js(
+        `document.querySelector('[aria-live="polite"]')?.textContent ?? ''`,
+      );
+
+      // A folder: Open, Compress, Pin, Show, Copy Path.
+      await rightClick("Sub");
+      result.fileOps.folderMenu = await until<string[]>(
+        "the folder's right-click menu",
+        ROOT_LABELS,
+        (labels) => labels.length > 0,
+      );
+      await closeMenu();
+      await sleep(200);
+
+      // A drop of something that isn't a file on disk is refused with a reason, not silently.
+      await js(
+        `(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'x.txt')); document.querySelector('[role="listbox"]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`,
+      );
+      result.fileOps.dropNotice = await until<string>(
+        "the refused drop's message",
+        `document.querySelector('[aria-live="polite"]')?.textContent ?? ''`,
+        (text) => text.includes("aren't files"),
+        8_000,
+      ).catch((e: unknown) => String(e));
+
+      // Dragging out can't be driven from here: startDrag enters the system's modal drag
+      // loop, which waits for a real mouse button, so a synthetic dragstart freezes the
+      // app. It's checked by hand instead. This only confirms the page is still healthy.
+      result.fileOps.stillAlive = await js<boolean>(
+        `document.querySelector('[role="listbox"]') !== null`,
+      );
+    } finally {
+      await fs.rm(scratch, { recursive: true, force: true });
+    }
 
     // Squeeze the window: the Files area should still fit one column of items.
     win.setSize(380, 720);

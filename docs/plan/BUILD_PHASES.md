@@ -269,3 +269,44 @@ Update this list at the end of every session.
     already chose it, as MaidenPlayer bundles it). Sort, filter chips, search, and "Open in
     MaidenPlayer" are still placeholders. The Windows title-bar colour comes from the
     system accent, not the app.
+- 2026-12-01 — Right-click actions, drag and drop, zip, and the first slice of the journal
+  (same branch). Desktop only.
+  - **Right-click on a file:** Open (its default app), **Open with ▸** (the apps registered for
+    that file type, then "Choose another program…"), Compress to “name.zip”, Show in File
+    Explorer / Reveal in Finder, Copy Path. On a folder: Open, Compress, Pin, Show, Copy Path.
+    Double-click and Enter on a file now open it in its default app. The menu has real
+    separators and submenus (hover, click or right arrow; Esc or left arrow closes one).
+  - **Open with, Windows:** a fixed PowerShell script reads the registry the way Explorer's
+    "Open with" does (this PC offers 8 apps for `.mp4`, 8 for `.txt`); long registered
+    descriptions are cut to a menu-sized name; command interpreters (`cmd`, `powershell`,
+    `wscript`…) are never offered. Store apps appear only through "Choose another program…",
+    which is Windows' own chooser. **macOS:** lists apps through `NSWorkspace` (a fixed JXA
+    script) and chooses with a file dialog. **Not run on a Mac or on Windows' own chooser yet.**
+  - **Vault never launches programs.** `.exe`, `.bat`, `.ps1`, `.msi`, `.lnk`, `.app`, `.sh` and
+    the like are shown but refused by Open and Open with, and only an app the main process
+    listed for that file type is ever started (never a path from the page).
+  - **Zip:** the menu label is the plan ("Compress to “Flatliners – 1990.zip”"). Made with
+    what the OS has (`tar.exe` on Windows, `ditto` / `zip` on macOS): no new dependency. Built
+    under a hidden temporary name and moved into place, never overwrites (a taken name becomes
+    `_2`), the original is untouched. File ▸ Compress to Zip does the same for the selection.
+  - **Drag in:** dropping files from Explorer or Finder onto the Files area (or onto a folder
+    card) asks first, naming what will be copied, where, and any `_2` rename; then copies with
+    progress. Never replaces anything, skips links, refuses a folder dropped into itself.
+  - **Drag out:** drag any file or folder card to Explorer, Finder, Premiere, Resolve or
+    MaidenPlayer as a real operating-system drag (`webContents.startDrag`). Dragging into
+    Maiden works the same way **if Maiden accepts dropped files**, which is Maiden's side and
+    wasn't checked; "Send to Maiden" (Phase 4) will use its paths API instead.
+  - **Journal and undo (the first slice of the Phase 3 journal):** every zip and every drop-in
+    is written to `journal.jsonl` as "planned" before it happens and "done" after. **File ▸
+    Undo Last File Change** asks, then moves what was created to the Recycle Bin / Trash and
+    leaves alone anything that changed since. Nothing is ever deleted. Schema: `create` action,
+    `status`, and a nullable `from` (see DATA_MODEL.md).
+  - **Checked:** 16 test files (new: file operations against a real temp folder with a real
+    journal and the real `tar`, Open with parsing and a real registry query, names, programs);
+    `npm run smoke:desktop` now right-clicks in a throwaway temp folder, opens the Open with
+    submenu (real apps), makes a real zip through the menu, and checks a refused drop.
+  - **Not checked:** an end-to-end drag out (a synthetic one freezes the app: the system's drag
+    loop waits for a real mouse button) and a real drop from Explorer; both need a person.
+    Multi-select (zip or drag several at once) isn't built: the Files area selects one item.
+    Moving files between folders by dragging inside Vault isn't built. Progress for a zip is
+    "Compressing…" without a percentage.

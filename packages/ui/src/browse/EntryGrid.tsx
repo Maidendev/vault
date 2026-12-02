@@ -59,6 +59,8 @@ interface CardProps extends ItemHandlers {
   thumbHeight: number;
   height: number;
   compact: boolean;
+  /** Start an operating-system drag of this item (set only when something can receive it). */
+  onDragOut?: (entry: Entry) => void;
 }
 
 const EntryCard = memo(function EntryCard({
@@ -70,6 +72,7 @@ const EntryCard = memo(function EntryCard({
   thumbHeight,
   height,
   compact,
+  onDragOut,
   onSelect,
   onOpen,
   onMenu,
@@ -83,6 +86,13 @@ const EntryCard = memo(function EntryCard({
       title={entry.name}
       data-entry-name={entry.name}
       data-entry-kind={entry.kind}
+      data-entry-path={entry.ref.path}
+      draggable={onDragOut !== undefined}
+      onDragStart={(event) => {
+        // The page doesn't drag; the app starts a real drag of the real files.
+        event.preventDefault();
+        onDragOut?.(entry);
+      }}
       style={{ height }}
       onClick={() => onSelect(entry)}
       onDoubleClick={() => onOpen(entry)}
@@ -93,6 +103,7 @@ const EntryCard = memo(function EntryCard({
       className={cx(
         "flex min-w-0 cursor-default flex-col overflow-hidden rounded-[10px] border-2 bg-card text-left",
         selected ? "border-ring" : "border-card-border hover:border-border",
+        "data-[drop-target=true]:border-ring data-[drop-target=true]:bg-selected",
       )}
     >
       <div
@@ -133,6 +144,7 @@ interface RowProps extends ItemHandlers {
   showSize: boolean;
   showKind: boolean;
   showDate: boolean;
+  onDragOut?: (entry: Entry) => void;
 }
 
 const EntryRow = memo(function EntryRow({
@@ -142,6 +154,7 @@ const EntryRow = memo(function EntryRow({
   showSize,
   showKind,
   showDate,
+  onDragOut,
   onSelect,
   onOpen,
   onMenu,
@@ -154,6 +167,12 @@ const EntryRow = memo(function EntryRow({
       title={entry.name}
       data-entry-name={entry.name}
       data-entry-kind={entry.kind}
+      data-entry-path={entry.ref.path}
+      draggable={onDragOut !== undefined}
+      onDragStart={(event) => {
+        event.preventDefault();
+        onDragOut?.(entry);
+      }}
       onClick={() => onSelect(entry)}
       onDoubleClick={() => onOpen(entry)}
       onContextMenu={(event: MouseEvent) => {
@@ -163,6 +182,7 @@ const EntryRow = memo(function EntryRow({
       className={cx(
         "flex h-full min-w-0 cursor-default items-center gap-2 rounded-control px-2.5",
         selected ? "bg-selected text-selected-foreground" : "hover:bg-accent",
+        "data-[drop-target=true]:bg-selected",
       )}
     >
       <EntryIcon
@@ -224,6 +244,8 @@ interface EntryGridProps extends ItemHandlers {
   onBackground: () => void;
   /** The last rows are on screen: load more if there is more. */
   onNearEnd?: () => void;
+  /** Start an operating-system drag of an item. Leave out where dragging out isn't possible. */
+  onDragOut?: (entry: Entry) => void;
 }
 
 export function EntryGrid({
@@ -237,15 +259,26 @@ export function EntryGrid({
   onMenu,
   onBackground,
   onNearEnd,
+  onDragOut,
 }: EntryGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { width, height } = useBox(scrollRef);
 
   // Handlers change identity every render of the parent; cards must not.
-  const latest = useRef({ onSelect, onOpen, onMenu, onBackground, onNearEnd, onSizeStep });
-  latest.current = { onSelect, onOpen, onMenu, onBackground, onNearEnd, onSizeStep };
+  const latest = useRef({
+    onSelect,
+    onOpen,
+    onMenu,
+    onBackground,
+    onNearEnd,
+    onSizeStep,
+    onDragOut,
+  });
+  latest.current = { onSelect, onOpen, onMenu, onBackground, onNearEnd, onSizeStep, onDragOut };
   const select = useCallback((entry: Entry) => latest.current.onSelect(entry), []);
   const open = useCallback((entry: Entry) => latest.current.onOpen(entry), []);
+  const dragOut = useCallback((entry: Entry) => latest.current.onDragOut?.(entry), []);
+  const canDragOut = onDragOut !== undefined;
   const menu = useCallback(
     (entry: Entry, x: number, y: number) => latest.current.onMenu(entry, x, y),
     [],
@@ -427,6 +460,7 @@ export function EntryGrid({
                   onSelect={select}
                   onOpen={open}
                   onMenu={menu}
+                  onDragOut={canDragOut ? dragOut : undefined}
                 />
               ) : (
                 <EntryCard
@@ -442,6 +476,7 @@ export function EntryGrid({
                   onSelect={select}
                   onOpen={open}
                   onMenu={menu}
+                  onDragOut={canDragOut ? dragOut : undefined}
                 />
               );
             })}

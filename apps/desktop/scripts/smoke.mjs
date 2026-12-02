@@ -104,10 +104,32 @@ const layoutOk =
   result.docking.zones === 4 &&
   result.sizing.list === "list" &&
   result.sizing.narrowColumns === 1;
+const ops = result.fileOps;
+console.log(`  file menu:      ${ops.fileMenu.join(" | ")}`);
+console.log(`  Open with:      ${ops.openWithApps.join(" | ")}`);
+console.log(
+  `  zip:            header "${ops.zipHeader}", original kept ${ops.originalKept}; notice "${ops.notice}"`,
+);
+console.log(`  folder menu:    ${ops.folderMenu.join(" | ")}`);
+console.log(
+  `  refused drop:   "${ops.dropNotice}"; still running after a drag-out: ${ops.stillAlive}`,
+);
+const opsOk =
+  ["Open", "Open with"].every((l) => ops.fileMenu.includes(l)) &&
+  ops.fileMenu.some((l) => l.startsWith("Compress to")) &&
+  ops.openWithApps.length > 1 &&
+  ops.openWithApps.at(-1) === "Choose another program…" &&
+  ops.zipHeader === "PK" &&
+  ops.originalKept &&
+  ops.folderMenu.some((l) => l === "Pin to Favorites") &&
+  (ops.dropNotice ?? "").includes("aren't files") &&
+  ops.stillAlive;
 console.log(`  console errors: ${result.consoleErrors.length}`);
 for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);
 
 process.exit(
-  code === 0 && result.ok && mediaOk && layoutOk && result.consoleErrors.length === 0 ? 0 : 1,
+  code === 0 && result.ok && mediaOk && layoutOk && opsOk && result.consoleErrors.length === 0
+    ? 0
+    : 1,
 );

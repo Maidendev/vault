@@ -36,6 +36,11 @@ React components shared by the desktop app and the website. **Components only ta
 - **Also real:** Favorites (right-click a folder → Pin to Favorites; right-click a favorite
   → Remove), kept by the `FavoritesStore` the app is given; right-click any item for Show in
   File Explorer and Copy Path when a `VaultHost` is given.
+- **Right-click, drag and drop (with a `VaultHost`):** Open, Open with ▸ (apps listed by the
+  host, then "Choose another program…"), Compress to “X.zip”, Show in File Explorer, Copy Path.
+  The menu supports separators, disabled items and submenus. Cards drag out to other apps;
+  files dropped on the Files area or a folder card are copied in after the host confirms.
+  Without a host (the website) none of these appear.
 - **Placeholder (disabled):** search, Batch rename, Review, Open in MaidenPlayer, the Notes
   and QC tabs, Maiden Cloud, Collections.
 

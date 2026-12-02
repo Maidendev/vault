@@ -6,6 +6,8 @@ import type {
   ListRequest,
   MenuCommand,
   MenuState,
+  Notice,
+  OpenWithApp,
   Volume,
 } from "@maiden-vault/core";
 
@@ -32,4 +34,24 @@ export interface VaultBridge {
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   /** Tell the menu bar what's on screen, so items grey out and tick. */
   setMenuState(state: MenuState): void;
+  /** Open a file in its default app. */
+  open(ref: EntryRef): Promise<IpcResult<true>>;
+  /** The apps that can open a file. */
+  openWithList(ref: EntryRef): Promise<IpcResult<OpenWithApp[]>>;
+  openWith(ref: EntryRef, appId: string): Promise<IpcResult<true>>;
+  /** Let the person pick any app, then open the file with it. */
+  chooseApp(ref: EntryRef): Promise<IpcResult<true>>;
+  /** Zip items from one folder into a new archive beside them. */
+  compress(refs: EntryRef[]): Promise<IpcResult<{ ref: EntryRef }>>;
+  /** Copy files (by their paths on this computer) into a folder, after the person confirms. */
+  copyIn(
+    dest: EntryRef,
+    paths: string[],
+  ): Promise<IpcResult<{ status: "copied" | "cancelled"; count: number }>>;
+  /** Begin dragging these items out to other apps. Call from a dragstart. */
+  startDrag(refs: EntryRef[]): void;
+  /** Progress and results of zips and copies. Returns the unsubscribe. */
+  onNotice(cb: (notice: Notice) => void): () => void;
+  /** The path of a file dropped onto the page ("" if it isn't a file on disk). */
+  pathForFile(file: File): string;
 }

@@ -23,6 +23,22 @@ export const IPC_CHANNELS = {
   menuCommand: "vault:menuCommand",
   /** Renderer → main, no reply: what is on screen now. Payload is a MenuState. */
   menuState: "vault:menuState",
+  /** Open a file in its default app. */
+  open: "vault:open",
+  /** The apps that can open a file. */
+  openWithList: "vault:openWithList",
+  /** Open a file with one of those apps. */
+  openWith: "vault:openWith",
+  /** Let the person pick any app, then open the file with it. */
+  chooseApp: "vault:chooseApp",
+  /** Zip files into a new archive beside them. */
+  compress: "vault:compress",
+  /** Copy files dropped on a folder into it, after the person confirms. */
+  copyIn: "vault:copyIn",
+  /** Renderer → main, no reply: begin dragging files out to other apps. Payload is a StartDragRequest. */
+  startDrag: "vault:startDrag",
+  /** Main → renderer: progress or a result worth showing. Payload is a Notice. */
+  notice: "vault:notice",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -61,6 +77,56 @@ export const listResponseSchema = listPageSchema;
 // reference into a path on a connected drive, or refuses it.
 export const entryActionRequestSchema = entryRefSchema;
 export const entryActionResponseSchema = z.literal(true);
+
+// Opening, zipping, dropping in and dragging out. Every one names items by
+// EntryRef (never by path) except a drop, whose sources are paths on this
+// computer; the main process checks each one before it reads anything.
+export const openWithAppSchema = z.object({
+  /** Opaque to the page: only ids the main process listed are accepted back. */
+  id: z.string().min(1).max(600),
+  name: z.string().min(1).max(200),
+});
+export type OpenWithApp = z.infer<typeof openWithAppSchema>;
+export const openWithListResponseSchema = z.array(openWithAppSchema).max(40);
+export const openWithRequestSchema = z.object({
+  ref: entryRefSchema,
+  appId: z.string().min(1).max(600),
+});
+
+export const MAX_ITEMS_PER_ACTION = 500;
+export const compressRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+});
+/** Where the archive ended up (its name may differ from the plan if that name was taken). */
+export const compressResponseSchema = z.object({ ref: entryRefSchema });
+
+export const MAX_DROPPED_PATHS = 5000;
+export const copyInRequestSchema = z.object({
+  /** The folder dropped onto. */
+  dest: entryRefSchema,
+  paths: z.array(z.string().min(1).max(4096)).min(1).max(MAX_DROPPED_PATHS),
+});
+export const copyInResponseSchema = z.object({
+  status: z.enum(["copied", "cancelled"]),
+  count: z.number().int().min(0),
+});
+
+export const startDragRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+});
+
+export const noticeSchema = z.object({
+  text: z.string().max(500),
+  tone: z.enum(["progress", "done", "error"]),
+  /** Folder listings should be read again: something changed on disk. */
+  refresh: z.boolean(),
+});
+export type Notice = z.infer<typeof noticeSchema>;
+
+export const undoLastResponseSchema = z.object({
+  status: z.enum(["undone", "nothing", "cancelled"]),
+  count: z.number().int().min(0),
+});
 
 // Favorites (pinned folders) are app preferences, not part of a Source.
 export const getFavoritesResponseSchema = favoritesSchema;
