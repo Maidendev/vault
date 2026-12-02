@@ -54,8 +54,11 @@ A manual workflow run builds files but never publishes.
 - **Mac:** configured and built by the workflow, **unsigned** until the secrets below exist.
   An unsigned Mac app opens only after right-click → Open (and on newer macOS, System
   Settings → Privacy & Security → Open Anyway). Fine for our own testing, not for customers.
-- **App icon:** a placeholder made from the 192 px brand mark. Send a 1024 × 1024 PNG
-  master and replace `apps/desktop/resources/icon.png`.
+- **App icon:** the vault icon, from a 2048 × 2048 master with transparent corners. Two
+  1024 × 1024 PNGs are kept in `apps/desktop/resources/`: `icon.png` (the tile fills the
+  canvas; used for Windows) and `icon-mac.png` (the same art at 824 px centred, the margin
+  Apple's icon grid asks for; used for Mac). electron-builder makes the `.ico` and `.icns`
+  from them. To change the icon, replace both from a new master.
 
 ## Mac signing, step by step
 

@@ -39,7 +39,9 @@ electronLanguages:
 
 mac:
   category: public.app-category.video
-  icon: icon.png
+  # The same art as icon.png with the margin Apple's icon grid asks for, so it isn't
+  # larger than its neighbours in the Dock.
+  icon: icon-mac.png
   target:
     - dmg
     - zip
