@@ -99,16 +99,19 @@ export abstract class BaseSource implements Source {
     void ref;
     return Promise.resolve(null);
   }
-  search(): Promise<ListPage> {
+  search(q: SearchQuery): Promise<ListPage> {
+    void q;
     return this.later("search");
   }
-  planRename(): Promise<RenamePlan> {
+  planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan> {
+    void [refs, rule];
     return this.later("planRename");
   }
   planOrganize(): Promise<OrganizePlan> {
     return this.later("planOrganize");
   }
-  apply(): Promise<JournalEntry> {
+  apply(plan: RenamePlan | OrganizePlan): Promise<JournalEntry> {
+    void plan;
     return this.later("apply");
   }
   undo(): Promise<void> {

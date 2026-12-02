@@ -1,6 +1,13 @@
 import {
   IPC_CHANNELS,
+  MAX_LIST_LIMIT,
   SourceError,
+  applyRenameRequestSchema,
+  applyRenameResponseSchema,
+  planRenameRequestSchema,
+  planRenameResponseSchema,
+  searchRequestSchema,
+  searchResponseSchema,
   baseName,
   buildMediaUrl,
   isFrameName,
@@ -43,6 +50,7 @@ import fs from "node:fs/promises";
 import type { z } from "zod";
 import type { FavoritesFileStore } from "./favorites";
 import { listDirectory, resolveRealInVolume } from "./fs/list";
+import { DEFAULT_SEARCH_OPTIONS, searchDirectory } from "./fs/search";
 import { readMediaInfo } from "./media/details";
 import type { PlaybackService } from "./media/playback";
 import { findSequence, sequenceInfoOf } from "./media/sequence";
@@ -187,6 +195,34 @@ export function registerIpc({
     if (!info) throw new SourceError("invalid", "This file's details couldn't be read");
     return info;
   });
+
+  // Search by name inside the open folder and everything under it. A newer search
+  // ends the walk of an older one, so typing quickly never leaves several running.
+  let latestSearch = 0;
+  handle(IPC_CHANNELS.search, searchRequestSchema, searchResponseSchema, async (query) => {
+    if (query.scope === null) throw new SourceError("invalid", "Open a folder to search in it");
+    const absRoot = await absolutePathOf(query.scope);
+    const mine = (latestSearch += 1);
+    return searchDirectory(absRoot, query.scope, query.text, {
+      ...DEFAULT_SEARCH_OPTIONS,
+      limit: Math.min(query.limit, MAX_LIST_LIMIT),
+      isCancelled: () => latestSearch !== mine,
+    });
+  });
+
+  // Batch rename: a plan first (nothing changes), then the same plan applied.
+  handle(
+    IPC_CHANNELS.planRename,
+    planRenameRequestSchema,
+    planRenameResponseSchema,
+    ({ refs, rule }) => ops.planRename(refs, rule),
+  );
+  handle(
+    IPC_CHANNELS.applyRename,
+    applyRenameRequestSchema,
+    applyRenameResponseSchema,
+    ({ rows }) => ops.applyRename(rows),
+  );
 
   handle(IPC_CHANNELS.sequence, sequenceRequestSchema, sequenceResponseSchema, async (ref) => {
     if (!isFrameName(baseName(ref.path))) return null;

@@ -46,6 +46,8 @@ export const listPageSchema = z.object({
   total: z.number().int().min(0),
   /** Items left out because they couldn't be read (no permission, symlink, odd name). */
   skipped: z.number().int().min(0),
+  /** Search only: the search stopped early (too many matches, or it ran out of time). */
+  truncated: z.boolean().optional(),
 });
 export type ListPage = z.infer<typeof listPageSchema>;
 

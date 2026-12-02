@@ -2,6 +2,7 @@ import type {
   EntryRef,
   Favorite,
   IpcResult,
+  JournalEntry,
   ListPage,
   ListRequest,
   MediaInfo,
@@ -11,6 +12,10 @@ import type {
   OpenWithApp,
   PlayableRequest,
   PlaybackPlan,
+  RenamePlan,
+  RenamePlanRow,
+  RenameRule,
+  SearchQuery,
   SequenceInfo,
   Volume,
 } from "@maiden-vault/core";
@@ -34,6 +39,12 @@ export interface VaultBridge {
   probe(ref: EntryRef): Promise<IpcResult<MediaInfo>>;
   /** The run of numbered frames around an image, or null if it's on its own. */
   sequence(ref: EntryRef): Promise<IpcResult<SequenceInfo | null>>;
+  /** Files and folders whose names match, in a folder and everything under it. */
+  search(query: SearchQuery): Promise<IpcResult<ListPage>>;
+  /** What a batch rename would do. Nothing changes on disk. */
+  planRename(refs: EntryRef[], rule: RenameRule): Promise<IpcResult<RenamePlan>>;
+  /** Rename for real, from a plan the person has seen. */
+  applyRename(rows: RenamePlanRow[]): Promise<IpcResult<JournalEntry>>;
   /** Fires when a drive is mounted, ejected or changes. Returns the unsubscribe. */
   onVolumesChanged(cb: () => void): () => void;
   /** Show a file or folder in Explorer / Finder. */

@@ -1,15 +1,27 @@
 import {
+  MAX_NAME_BYTES,
   SourceError,
+  baseName,
   formatBytes,
   freeName,
   isProgramName,
+  isReservedWindowsName,
+  isSafeSegment,
   joinRelPath,
   parentRelPath,
+  planRename as planRenameRows,
+  sanitizeStem,
+  splitExt,
+  utf8ByteLength,
   zipNameFor,
   type EntryRef,
   type JournalEntry,
   type Notice,
   type OpenWithApp,
+  type RenameItem,
+  type RenamePlan,
+  type RenamePlanRow,
+  type RenameRule,
   type Volume,
 } from "@maiden-vault/core";
 import { randomUUID } from "node:crypto";
@@ -69,7 +81,18 @@ export interface FileOps {
     dest: EntryRef,
     paths: string[],
   ): Promise<{ status: "copied" | "cancelled"; count: number }>;
+  /** What a batch rename would do. Reads folder names; changes nothing. */
+  planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
+  /** Carries out the rows of a plan the person has seen. All rows are checked before the first change. */
+  applyRename(rows: RenamePlanRow[]): Promise<JournalEntry>;
   undoLast(): Promise<{ status: "undone" | "nothing" | "cancelled"; count: number }>;
+}
+
+/** A name Vault may give a file: one safe segment, nothing Windows would change or refuse. */
+function isValidNewName(name: string): boolean {
+  if (!isSafeSegment(name) || sanitizeStem(name) !== name) return false;
+  if (isReservedWindowsName(splitExt(name).stem)) return false;
+  return utf8ByteLength(name) <= MAX_NAME_BYTES;
 }
 
 const lower = (names: string[]) => new Set(names.map((n) => n.toLowerCase()));
@@ -135,6 +158,101 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
     volumeId,
     path: relPath,
   });
+
+  /**
+   * Where an item sits: its drive, its folder (resolved, so a link leading off the
+   * drive is refused) and its own path. The item itself is not resolved, so a link
+   * is renamed as a link, never followed.
+   */
+  async function place(ref: EntryRef) {
+    if (ref.sourceId !== LOCAL) throw new SourceError("invalid", "Not a local item");
+    if (ref.path === "") throw new SourceError("invalid", "A drive can't be renamed here");
+    await deps.volumes.list();
+    const volume = deps.volumes.find(ref.volumeId);
+    if (!volume) throw new SourceError("offline", "This drive is no longer connected");
+    const parentAbs = await resolveRealInVolume(volume.mountPath, parentRelPath(ref.path));
+    const name = baseName(ref.path);
+    return { volume, parentAbs, name, abs: path.join(parentAbs, name) };
+  }
+
+  const refKey = (ref: EntryRef) => `${ref.volumeId}\n${ref.path}`;
+  const fingerprintOf = (stats: { size: number; mtimeMs: number; isDirectory(): boolean }) =>
+    stats.isDirectory() ? "dir" : `${stats.size}:${Math.round(stats.mtimeMs)}`;
+
+  /** Put renamed items back under their old names, for the ones that haven't changed since. */
+  async function undoRename(last: JournalEntry) {
+    const backs: { fromAbs: string; toAbs: string; from: string; to: string }[] = [];
+    let changed = 0;
+    for (const op of last.ops) {
+      if (!op.from || !op.to) continue;
+      try {
+        const now = await place(op.to);
+        const was = await place(op.from);
+        const stats = await fs.lstat(now.abs).catch(() => null);
+        if (!stats) {
+          changed += 1;
+          continue;
+        }
+        const unchanged = op.fingerprint === null || op.fingerprint === fingerprintOf(stats);
+        // The old name must be free. On a drive that ignores case, a name that differs
+        // only in case is the same file, which is fine; anywhere else it would be a different file.
+        const other = await fs.lstat(was.abs).catch(() => null);
+        const sameFile =
+          other !== null &&
+          now.name.toLowerCase() === was.name.toLowerCase() &&
+          other.ino !== 0 &&
+          other.ino === stats.ino &&
+          other.dev === stats.dev;
+        if (unchanged && (other === null || sameFile)) {
+          backs.push({ fromAbs: now.abs, toAbs: was.abs, from: now.name, to: was.name });
+        } else changed += 1;
+      } catch {
+        changed += 1; // drive not connected, or the path no longer resolves
+      }
+    }
+
+    const approved = await deps.confirm({
+      message: "Undo the last rename?",
+      detail: [
+        backs.length > 0
+          ? `These will get their old names back:\n${backs
+              .slice(0, 8)
+              .map((b) => `• ${b.from} → ${b.to}`)
+              .join("\n")}${backs.length > 8 ? `\n…and ${backs.length - 8} more` : ""}`
+          : "There is nothing left to rename back.",
+        changed > 0
+          ? `${plural(changed, "item", "items")} changed since, was renamed again or can't be reached, so ${changed === 1 ? "it is" : "they are"} left alone.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      accept: "Undo rename",
+    });
+    if (!approved) return { status: "cancelled" as const, count: 0 };
+
+    await deps.journal.append({
+      ...last,
+      at: new Date().toISOString(),
+      undoneAt: new Date().toISOString(),
+    });
+    let restored = 0;
+    for (const back of backs) {
+      try {
+        await fs.rename(back.fromAbs, back.toAbs);
+        restored += 1;
+      } catch {
+        changed += 1;
+      }
+    }
+    deps.notify({
+      text:
+        `Restored ${plural(restored, "name", "names")}` +
+        (changed > 0 ? `; ${changed} left alone` : ""),
+      tone: changed > 0 ? "error" : "done",
+      refresh: true,
+    });
+    return { status: "undone" as const, count: restored };
+  }
 
   /** Progress text no more than four times a second. */
   function progressReporter(label: string) {
@@ -388,12 +506,151 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
       return { status: "copied", count: made.length };
     },
 
+    async planRename(refs, rule) {
+      // Clashes are checked against the names in each item's own folder, so items
+      // are planned folder by folder (a search can bring items from several).
+      const unique = [...new Map(refs.map((ref) => [refKey(ref), ref])).values()];
+      const groups = new Map<string, EntryRef[]>();
+      for (const ref of unique) {
+        const key = `${ref.volumeId}\n${parentRelPath(ref.path)}`;
+        groups.set(key, [...(groups.get(key) ?? []), ref]);
+      }
+      const rows = new Map<string, RenamePlanRow>();
+      for (const group of groups.values()) {
+        const first = group[0];
+        if (!first) continue;
+        const { volume, parentAbs } = await place(first);
+        if (volume.readOnly) throw new SourceError("denied", "This drive is read-only");
+        const existingNames = await fs.readdir(parentAbs);
+        const items: RenameItem[] = [];
+        for (const ref of group) {
+          const name = baseName(ref.path);
+          const stats = await fs.lstat(path.join(parentAbs, name)).catch(() => null);
+          if (!stats || stats.isSymbolicLink()) {
+            rows.set(refKey(ref), {
+              item: ref,
+              from: name,
+              to: name,
+              status: "invalid",
+              reason: stats ? "Links can't be renamed here" : "That item isn't there any more",
+            });
+            continue;
+          }
+          items.push({ ref, name, isFolder: stats.isDirectory(), meta: {} });
+        }
+        for (const row of planRenameRows(items, rule, { existingNames }).rows) {
+          rows.set(refKey(row.item), row);
+        }
+      }
+      return {
+        rows: unique.flatMap((ref) => {
+          const row = rows.get(refKey(ref));
+          return row ? [row] : [];
+        }),
+      };
+    },
+
+    async applyRename(rows) {
+      const todo = rows.filter((r) => r.status === "ok" || r.status === "clashResolved");
+      if (todo.length === 0) throw new SourceError("invalid", "There is nothing to rename");
+
+      // Every row is checked before the first file is touched, so a stale plan changes nothing.
+      const jobs: { from: EntryRef; to: EntryRef; fromAbs: string; toAbs: string }[] = [];
+      const claimed = new Set<string>();
+      for (const row of todo) {
+        const { volume, parentAbs, name, abs: fromAbs } = await place(row.item);
+        if (volume.readOnly) throw new SourceError("denied", "This drive is read-only");
+        if (name !== row.from) {
+          throw new SourceError("invalid", "The plan is out of date. Make it again.");
+        }
+        if (!isValidNewName(row.to)) {
+          throw new SourceError("invalid", `“${row.to}” isn't a name a file can have`);
+        }
+        const fromStats = await fs.lstat(fromAbs).catch(() => null);
+        if (!fromStats) throw new SourceError("notFound", `“${name}” isn't there any more`);
+        if (fromStats.isSymbolicLink()) {
+          throw new SourceError("invalid", "Links can't be renamed here");
+        }
+        const claim = `${parentAbs}\n${row.to.toLowerCase()}`;
+        if (claimed.has(claim)) {
+          throw new SourceError("invalid", `Two items would both be named “${row.to}”`);
+        }
+        claimed.add(claim);
+        const toAbs = path.join(parentAbs, row.to);
+        const toStats = await fs.lstat(toAbs).catch(() => null);
+        if (toStats) {
+          // Only a change of case on a drive that ignores case lands on the item itself.
+          const sameFile =
+            row.to.toLowerCase() === name.toLowerCase() &&
+            toStats.ino !== 0 &&
+            toStats.ino === fromStats.ino &&
+            toStats.dev === fromStats.dev;
+          if (!sameFile) {
+            throw new SourceError(
+              "invalid",
+              `“${row.to}” already exists here. Nothing was renamed.`,
+            );
+          }
+        }
+        jobs.push({
+          from: row.item,
+          to: refFor(row.item.volumeId, joinRelPath(parentRelPath(row.item.path), row.to)),
+          fromAbs,
+          toAbs,
+        });
+      }
+
+      const id = randomUUID();
+      // Written before anything happens.
+      await deps.journal.append(
+        entry(
+          id,
+          "rename",
+          "planned",
+          jobs.map((j) => ({ from: j.from, to: j.to, fingerprint: null })),
+        ),
+      );
+      const done: JournalEntry["ops"] = [];
+      try {
+        for (const job of jobs) {
+          await fs.rename(job.fromAbs, job.toAbs);
+          const stats = await fs.lstat(job.toAbs).catch(() => null);
+          done.push({
+            from: job.from,
+            to: job.to,
+            fingerprint: stats === null ? null : fingerprintOf(stats),
+          });
+        }
+      } catch {
+        // Whatever was renamed stays, is recorded, and can be undone.
+        await deps.journal
+          .append(entry(id, "rename", done.length > 0 ? "done" : "failed", done))
+          .catch(() => {});
+        const message =
+          done.length > 0
+            ? `The rename stopped after ${plural(done.length, "item", "items")}; the rest keep their names.`
+            : "Nothing was renamed. A file may be open in another program.";
+        deps.notify({ text: message, tone: "error", refresh: true });
+        throw new SourceError("internal", message);
+      }
+
+      const finished = entry(id, "rename", "done", done);
+      await deps.journal.append(finished);
+      deps.notify({
+        text: `Renamed ${plural(done.length, "item", "items")}`,
+        tone: "done",
+        refresh: true,
+      });
+      return finished;
+    },
+
     async undoLast() {
       const last = await deps.journal.lastUndoable();
       if (!last) {
         deps.notify({ text: "There's nothing to undo.", tone: "done", refresh: false });
         return { status: "nothing", count: 0 };
       }
+      if (last.action === "rename") return undoRename(last);
 
       // What can still be moved to the trash, and what has changed since.
       const targets: { abs: string; name: string }[] = [];

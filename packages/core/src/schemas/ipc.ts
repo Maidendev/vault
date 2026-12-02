@@ -7,7 +7,10 @@ import {
   playOptionsSchema,
   playbackPlanSchema,
 } from "./listing";
+import { journalEntrySchema } from "./journal";
 import { mediaInfoSchema } from "./media";
+import { renamePlanRowSchema, renamePlanSchema, renameRuleSchema } from "./rename";
+import { searchQuerySchema } from "./search";
 import { sequenceInfoSchema } from "./sequence";
 import { volumeSchema } from "./volume";
 
@@ -52,6 +55,12 @@ export const IPC_CHANNELS = {
   sequence: "vault:sequence",
   /** Everything inside a media file: codec, size, frame rate, audio, timecode. */
   probe: "vault:probe",
+  /** Find files and folders by name inside a folder and everything under it. */
+  search: "vault:search",
+  /** Work out what a batch rename would do. Never touches the disk. */
+  planRename: "vault:planRename",
+  /** Carry out a rename plan the person has seen and approved. */
+  applyRename: "vault:applyRename",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -148,6 +157,22 @@ export const noticeSchema = z.object({
   refresh: z.boolean(),
 });
 export type Notice = z.infer<typeof noticeSchema>;
+
+// Search by name, and batch rename in two steps: a plan the person reads (nothing
+// changes), then applying that same plan.
+export const searchRequestSchema = searchQuerySchema;
+export const searchResponseSchema = listPageSchema;
+
+export const planRenameRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+  rule: renameRuleSchema,
+});
+export const planRenameResponseSchema = renamePlanSchema;
+
+export const applyRenameRequestSchema = z.object({
+  rows: z.array(renamePlanRowSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+});
+export const applyRenameResponseSchema = journalEntrySchema;
 
 export const undoLastResponseSchema = z.object({
   status: z.enum(["undone", "nothing", "cancelled"]),

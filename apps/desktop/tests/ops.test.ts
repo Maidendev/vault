@@ -1,4 +1,11 @@
-import { SourceError, type EntryRef, type Notice, type Volume } from "@maiden-vault/core";
+import {
+  SourceError,
+  type EntryRef,
+  type Notice,
+  type RenamePlanRow,
+  type RenameRule,
+  type Volume,
+} from "@maiden-vault/core";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -241,6 +248,164 @@ try {
     ops.open({ sourceId: "cloud", volumeId: "t", path: "a.txt" }),
     isError("invalid"),
   );
+
+  // ---------- Batch rename ----------
+  const rule = (over: Partial<RenameRule> = {}): RenameRule => ({
+    template: "{original}",
+    case: "keep",
+    spaces: "keep",
+    counterStart: 1,
+    find: null,
+    replace: null,
+    regex: false,
+    onDisk: true,
+    ...over,
+  });
+  const names = async (rel: string) => (await fs.readdir(path.join(mount, rel))).sort();
+  await write("ren/A001_C001.mov", "one");
+  await write("ren/A001_C002.mov", "two");
+  await write("ren/Shot 3.mov", "three");
+  await write("ren/take_1.mov", "taken");
+  questions.length = 0;
+
+  // A plan changes nothing; a name that is taken gets a suffix, and the plan says so.
+  const plan = await ops.planRename(
+    [ref("ren/A001_C001.mov"), ref("ren/A001_C002.mov")],
+    rule({ template: "take_{counter}" }),
+  );
+  assert.deepEqual(
+    plan.rows.map((r) => [r.from, r.to, r.status]),
+    [
+      ["A001_C001.mov", "take_1_2.mov", "clashResolved"],
+      ["A001_C002.mov", "take_2.mov", "ok"],
+    ],
+  );
+  assert.deepEqual(await names("ren"), [
+    "A001_C001.mov",
+    "A001_C002.mov",
+    "Shot 3.mov",
+    "take_1.mov",
+  ]);
+
+  // Applying it renames for real, keeps the contents, and writes the journal first.
+  const lineCount = async () => (await fs.readFile(journalFile, "utf8")).trim().split("\n").length;
+  const linesBefore = await lineCount();
+  const renamed = await ops.applyRename(plan.rows);
+  assert.equal(renamed.action, "rename");
+  assert.equal(renamed.status, "done");
+  assert.equal(renamed.ops.length, 2);
+  assert.equal(await lineCount(), linesBefore + 2, "one line planned, one line done");
+  assert.equal(await read("ren/take_1_2.mov"), "one");
+  assert.equal(await read("ren/take_2.mov"), "two");
+  assert.equal(await exists("ren/A001_C001.mov"), false);
+  assert.equal(notices.at(-1)?.text, "Renamed 2 items");
+  assert.equal(notices.at(-1)?.refresh, true);
+
+  // The same plan again is stale: the files it names have gone.
+  await assert.rejects(ops.applyRename(plan.rows), isError("notFound"));
+
+  // Nothing is ever overwritten, and one bad row stops the whole batch before any change.
+  const row = (
+    from: string,
+    to: string,
+    status: RenamePlanRow["status"] = "ok",
+  ): RenamePlanRow => ({ item: ref(`ren/${from}`), from, to, status, reason: null });
+  await assert.rejects(ops.applyRename([row("Shot 3.mov", "take_2.mov")]), isError("invalid"));
+  await assert.rejects(
+    ops.applyRename([row("Shot 3.mov", "Shot three.mov"), row("take_1.mov", "take_2.mov")]),
+    isError("invalid"),
+  );
+  assert.equal(await exists("ren/Shot three.mov"), false, "a later bad row stops the earlier one");
+  assert.equal(await read("ren/take_2.mov"), "two");
+  for (const bad of [
+    "a/b.mov",
+    "a\\b.mov",
+    "bad:name.mov",
+    "con.mov",
+    "ends with dot.",
+    "",
+    "..",
+  ]) {
+    await assert.rejects(
+      ops.applyRename([row("Shot 3.mov", bad)]),
+      isError("invalid"),
+      `"${bad}" is refused`,
+    );
+  }
+  await assert.rejects(
+    ops.applyRename([row("Shot 3.mov", "same.mov"), row("take_1.mov", "SAME.mov")]),
+    isError("invalid"),
+    "two items can't take one name",
+  );
+  assert.deepEqual(await names("ren"), ["Shot 3.mov", "take_1.mov", "take_1_2.mov", "take_2.mov"]);
+  // Rows marked unchanged or invalid are skipped; a plan with nothing else has nothing to do.
+  await assert.rejects(
+    ops.applyRename([row("Shot 3.mov", "Shot 3.mov", "unchanged")]),
+    isError("invalid"),
+  );
+  // A plan for a name that isn't what's on disk is out of date.
+  await assert.rejects(
+    ops.applyRename([{ ...row("Shot 3.mov", "x.mov"), from: "Something else.mov" }]),
+    isError("invalid"),
+  );
+
+  // Undo puts names back, but leaves alone anything that has changed since.
+  await write("ren/take_2.mov", "edited afterwards, so it is a different file now");
+  questions.length = 0;
+  assert.deepEqual(await ops.undoLast(), { status: "undone", count: 1 });
+  assert.ok(questions[0]?.detail.includes("take_1_2.mov → A001_C001.mov"), questions[0]?.detail);
+  assert.equal(await read("ren/A001_C001.mov"), "one");
+  assert.equal(await exists("ren/take_2.mov"), true, "the edited file keeps its name");
+  assert.equal(await exists("ren/A001_C002.mov"), false);
+  assert.equal(notices.at(-1)?.tone, "error", "one item was left alone, and it says so");
+  assert.deepEqual(await ops.undoLast(), { status: "nothing", count: 0 });
+
+  // Folders rename too; a change of case on its own works.
+  await write("ren/Day 1/x.txt", "x");
+  const folderPlan = await ops.planRename(
+    [ref("ren/Day 1")],
+    rule({ find: "Day ", replace: "Day_" }),
+  );
+  assert.equal(folderPlan.rows[0]?.to, "Day_1");
+  await ops.applyRename(folderPlan.rows);
+  assert.equal(await read("ren/Day_1/x.txt"), "x");
+  const upper = await ops.planRename([ref("ren/Shot 3.mov")], rule({ case: "upper" }));
+  assert.equal(upper.rows[0]?.to, "SHOT 3.mov");
+  await ops.applyRename(upper.rows);
+  assert.ok((await names("ren")).includes("SHOT 3.mov"), "the new case is what's on disk");
+  assert.ok(!(await names("ren")).includes("Shot 3.mov"));
+
+  // Items from different folders are planned folder by folder, in the order they were given.
+  const mixed = await ops.planRename(
+    [ref("ren/take_1.mov"), ref("misc/notes.txt"), ref("ren/A001_C001.mov")],
+    rule({ template: "{original}_v2" }),
+  );
+  assert.deepEqual(
+    mixed.rows.map((r) => r.to),
+    ["take_1_v2.mov", "notes_v2.txt", "A001_C001_v2.mov"],
+  );
+  assert.equal(
+    (await ops.planRename([ref("ren/take_1.mov"), ref("ren/take_1.mov")], rule())).rows.length,
+    1,
+    "an item listed twice is planned once",
+  );
+
+  // A drive can't be renamed, a missing item is a row that says so, and a read-only drive refuses.
+  await assert.rejects(ops.planRename([ref("")], rule()), isError("invalid"));
+  const missing = await ops.planRename([ref("ren/gone.mov")], rule({ case: "upper" }));
+  assert.equal(missing.rows[0]?.status, "invalid");
+  readOnly = true;
+  await assert.rejects(ops.planRename([ref("ren/take_1.mov")], rule()), isError("denied"));
+  await assert.rejects(ops.applyRename([row("take_1.mov", "take_one.mov")]), isError("denied"));
+  readOnly = false;
+  assert.equal(await exists("ren/take_1.mov"), true);
+
+  // Undo the last two renames (the case change, then the folder): original names return.
+  assert.deepEqual(await ops.undoLast(), { status: "undone", count: 1 });
+  assert.ok((await names("ren")).includes("Shot 3.mov"));
+  assert.deepEqual(await ops.undoLast(), { status: "undone", count: 1 });
+  assert.ok((await names("ren")).includes("Day 1"));
+  assert.deepEqual(await ops.undoLast(), { status: "nothing", count: 0 });
 } finally {
   await fs.rm(root, { recursive: true, force: true });
 }

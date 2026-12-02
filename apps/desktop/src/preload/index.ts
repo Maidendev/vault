@@ -1,5 +1,11 @@
 import {
   IPC_CHANNELS,
+  applyRenameRequestSchema,
+  applyRenameResponseSchema,
+  planRenameRequestSchema,
+  planRenameResponseSchema,
+  searchRequestSchema,
+  searchResponseSchema,
   compressRequestSchema,
   compressResponseSchema,
   copyInRequestSchema,
@@ -46,6 +52,9 @@ const copyInResult = ipcResultSchema(copyInResponseSchema);
 const playableResult = ipcResultSchema(playableResponseSchema);
 const sequenceResult = ipcResultSchema(sequenceResponseSchema);
 const probeResult = ipcResultSchema(probeResponseSchema);
+const searchResult = ipcResultSchema(searchResponseSchema);
+const planRenameResult = ipcResultSchema(planRenameResponseSchema);
+const applyRenameResult = ipcResultSchema(applyRenameResponseSchema);
 
 const refused: IpcResult<never> = {
   ok: false,
@@ -105,6 +114,30 @@ const bridge: VaultBridge = {
     const checked = sequenceRequestSchema.safeParse(ref);
     if (!checked.success) return refused;
     return parsed(sequenceResult, await ipcRenderer.invoke(IPC_CHANNELS.sequence, checked.data));
+  },
+
+  search: async (query) => {
+    const checked = searchRequestSchema.safeParse(query);
+    if (!checked.success) return refused;
+    return parsed(searchResult, await ipcRenderer.invoke(IPC_CHANNELS.search, checked.data));
+  },
+
+  planRename: async (refs, rule) => {
+    const checked = planRenameRequestSchema.safeParse({ refs, rule });
+    if (!checked.success) return refused;
+    return parsed(
+      planRenameResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.planRename, checked.data),
+    );
+  },
+
+  applyRename: async (rows) => {
+    const checked = applyRenameRequestSchema.safeParse({ rows });
+    if (!checked.success) return refused;
+    return parsed(
+      applyRenameResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.applyRename, checked.data),
+    );
   },
 
   onVolumesChanged: (cb) => {
