@@ -1,9 +1,10 @@
-import { IPC_CHANNELS } from "@maiden-vault/core";
+import { IPC_CHANNELS, buildMediaUrl } from "@maiden-vault/core";
 import { BrowserWindow, app, dialog, nativeImage, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { FavoritesFileStore } from "./favorites";
 import { registerIpc } from "./ipc";
+import { createPlaybackService } from "./media/playback";
 import { installMediaProtocol } from "./media/protocol";
 import { createThumbnailService } from "./media/thumbnails";
 import { installMenu } from "./menu";
@@ -74,8 +75,13 @@ if (!app.requestSingleInstanceLock()) {
     const volumes = createVolumeService();
     const favorites = new FavoritesFileStore(path.join(app.getPath("userData"), "favorites.json"));
     const thumbnails = createThumbnailService(path.join(app.getPath("userData"), "thumbs"));
-    installMediaProtocol({ volumes, thumbnails });
+    const playback = createPlaybackService(path.join(app.getPath("userData"), "proxies"), (id) =>
+      buildMediaUrl({ kind: "proxy", id }),
+    );
+    installMediaProtocol({ volumes, thumbnails, playback });
     void thumbnails.prune();
+    void playback.prune();
+    app.on("before-quit", () => playback.stop());
 
     const ops = createFileOps({
       platform: process.platform,
@@ -155,6 +161,7 @@ if (!app.requestSingleInstanceLock()) {
       favorites,
       menu,
       ops,
+      playback,
       dragIcon,
       isAppUrl: (url) => isAppUrl(url, devUrl),
     });

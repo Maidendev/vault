@@ -1,4 +1,10 @@
-import { THUMB_PIXELS, imageSizeFromHeader, kindForName, type ThumbSize } from "@maiden-vault/core";
+import {
+  THUMB_PIXELS,
+  imageSizeFromHeader,
+  isFrameName,
+  kindForName,
+  type ThumbSize,
+} from "@maiden-vault/core";
 import { nativeImage } from "electron";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -157,10 +163,11 @@ async function draw(
     }
   }
 
+  // A single DPX counts as "video" for Maiden, but it is one frame: nothing to seek into.
   const picture = await extractPoster(
     absPath,
     longest,
-    kindForName(name, false) === "video",
+    kindForName(name, false) === "video" && !isFrameName(name),
     signal,
   );
   debugMedia(

@@ -6,7 +6,6 @@ import {
   hasPoster,
   imageSizeFromHeader,
   isServableKind,
-  mayPlayNatively,
   mimeForName,
   parseByteRange,
   parseMediaUrl,
@@ -85,11 +84,6 @@ test("what the window can show as it is", () => {
   assert.equal(canBrowserShowImage("Photo.JPG"), true);
   assert.equal(canBrowserShowImage("scan.tiff"), false);
   assert.equal(canBrowserShowImage("frame.exr"), false);
-  assert.equal(mayPlayNatively("a.mp4", "video"), true);
-  assert.equal(mayPlayNatively("a.mxf", "video"), false);
-  assert.equal(mayPlayNatively("a.aiff", "audio"), false);
-  assert.equal(mayPlayNatively("a.flac", "audio"), true);
-  assert.equal(mayPlayNatively("a.png", "image"), false);
   assert.equal(hasPoster("video"), true);
   assert.equal(hasPoster("document"), false);
   assert.equal(isServableKind("image"), true);

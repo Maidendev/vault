@@ -5,6 +5,11 @@
 //   VAULT_SMOKE_VOLUME="(F:)"  open the drive whose label contains this text
 //   VAULT_SMOKE_OPEN="F:\\Footage"  also open this folder (read-only) and check its
 //                               thumbnails, video and image preview; it should hold media
+//   VAULT_SMOKE_PLAYBACK="F:\\Footage\\clip.mov"  select this file (ProRes, DNxHR, MXF, HEVC:
+//                               anything the window can't decode as it is) and check that it
+//                               converts, shows progress, plays and the clock moves
+//   VAULT_SMOKE_SEQUENCE="F:\\Plates\\plate.0001.dpx"  select this frame, click Play sequence
+//                               and check the whole run plays
 //   node scripts/smoke.mjs --dev   run against the Vite dev server instead
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -91,6 +96,20 @@ if (media.opened) {
   }
   mediaOk &&= media.pictureCards === 0 || media.picturesLoaded > 0;
 }
+let playbackOk = true;
+const { clip, sequence } = result.playback;
+if (clip) {
+  console.log(
+    `  proxy clip:     ${clip.name} — ${clip.preparing ? "showed progress while converting, " : ""}${clip.width}px wide, ${clip.duration.toFixed(1)} s; played to ${clip.playedTo.toFixed(2)} s${clip.error ? `, ERROR ${clip.error}` : ""}`,
+  );
+  playbackOk &&= !clip.error && clip.width > 0 && clip.playedTo > 0.5;
+}
+if (sequence) {
+  console.log(
+    `  image sequence: ${sequence.label || sequence.name} — ${sequence.preparing ? "showed progress while converting, " : ""}${sequence.width}px wide, ${sequence.duration.toFixed(1)} s; played to ${sequence.playedTo.toFixed(2)} s${sequence.error ? `, ERROR ${sequence.error}` : ""}`,
+  );
+  playbackOk &&= !sequence.error && sequence.width > 0 && sequence.playedTo > 0.5;
+}
 console.log(
   `  size slider:    list view "${result.sizing.list}" with ${result.sizing.listRows} rows; largest thumbnails ${result.sizing.largest} column(s); in a 380 px window the Files area is ${result.sizing.narrowWidth} px wide with ${result.sizing.narrowColumns} column(s)`,
 );
@@ -129,7 +148,13 @@ for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);
 
 process.exit(
-  code === 0 && result.ok && mediaOk && layoutOk && opsOk && result.consoleErrors.length === 0
+  code === 0 &&
+    result.ok &&
+    mediaOk &&
+    playbackOk &&
+    layoutOk &&
+    opsOk &&
+    result.consoleErrors.length === 0
     ? 0
     : 1,
 );

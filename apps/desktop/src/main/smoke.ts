@@ -59,6 +59,11 @@ interface SmokeResult {
     } | null;
     imagePreview: { name: string; width: number } | null;
   };
+  /**
+   * Only filled when VAULT_SMOKE_PLAYBACK names a clip the window can't decode as it is
+   * (ProRes, DNxHR, MXF, HEVC) and/or VAULT_SMOKE_SEQUENCE names one frame of an image sequence.
+   */
+  playback: { clip: PlayOutcome | null; sequence: (PlayOutcome & { label: string }) | null };
   /** Right-click menus, Open with, zipping, a refused drop and a drag-out, in a throwaway temp folder. */
   fileOps: {
     fileMenu: string[];
@@ -88,6 +93,18 @@ interface SmokeResult {
   consoleErrors: string[];
 }
 
+/** What happened when a file was selected and played in the preview panel. */
+interface PlayOutcome {
+  name: string;
+  /** The "Preparing preview" progress bar was shown while a proxy was made. */
+  preparing: boolean;
+  width: number;
+  duration: number;
+  /** Where the playback clock was after 1.5 s of play. */
+  playedTo: number;
+  error: string | null;
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function smokeOutDir(): string | null {
@@ -110,6 +127,7 @@ export function runSmoke(
       video: null,
       imagePreview: null,
     },
+    playback: { clip: null, sequence: null },
     fileOps: {
       fileMenu: [],
       openWithApps: [],
@@ -388,6 +406,86 @@ export function runSmoke(
         ).catch(() => 0);
         result.media.imagePreview = { name: imageName, width };
         await shot("6b-image-preview.png");
+      }
+    }
+
+    // ----- Playing what the window can't decode: a proxy clip and an image sequence -----
+    // Both name a file (not a folder). The folder is opened and the file clicked, then
+    // the panel is watched until a player appears and the clock moves.
+    const openInPanel = async (absFile: string) => {
+      const place = locateAbsolutePath(await services.volumes.list(), path.dirname(absFile));
+      if (!place) throw new Error(`Not on a connected drive: ${absFile}`);
+      win.webContents.send(IPC_CHANNELS.menuCommand, { id: "openLocation", ...place });
+      const wantTitle = place.path.split("/").at(-1) ?? "";
+      await until<string>(
+        "the playback folder to open",
+        `document.querySelector('[data-folder-title]')?.textContent ?? ''`,
+        (text) => text === wantTitle,
+      );
+      await until<boolean>("the playback folder's contents", SETTLED, Boolean);
+      const name = path.basename(absFile);
+      const clicked = await js<boolean>(
+        `(() => { const el = document.querySelector('[data-entry-name=${JSON.stringify(name)}]'); if (!el) return false; el.click(); return true; })()`,
+      );
+      if (!clicked) throw new Error(`${name} isn't in the folder listing`);
+      return name;
+    };
+    const WATCH_PLAYER = `(async () => {
+      const out = { preparing: false, width: 0, duration: 0, playedTo: 0, error: null };
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const deadline = Date.now() + 90000;
+      let v = null;
+      while (Date.now() < deadline) {
+        v = document.querySelector('[data-preview-video]');
+        if (v) break;
+        if (document.querySelector('[role="progressbar"]')) out.preparing = true;
+        const failure = Array.from(document.querySelectorAll('[role="status"]')).map((e) => e.textContent ?? '').find((t) => t.includes("can't be played") || t.includes("can't play"));
+        if (failure) { out.error = failure; return out; }
+        await wait(150);
+      }
+      if (!v) { out.error = 'no player appeared within 90 s'; return out; }
+      const once = (name, ms) => Promise.race([new Promise((r) => v.addEventListener(name, r, { once: true })), wait(ms)]);
+      if (v.readyState < 1) await once('loadedmetadata', 8000);
+      out.width = v.videoWidth; out.duration = v.duration || 0;
+      if (v.error) { out.error = v.error.message || 'media error ' + v.error.code; return out; }
+      try { await v.play(); await wait(1500); out.playedTo = v.currentTime; } catch (e) { out.error = 'play: ' + e.message; }
+      v.pause();
+      return out;
+    })()`;
+
+    const clipFile = process.env.VAULT_SMOKE_PLAYBACK;
+    if (clipFile) {
+      const name = await openInPanel(clipFile);
+      const outcome = await js<Omit<PlayOutcome, "name">>(WATCH_PLAYER);
+      result.playback.clip = { name, ...outcome };
+      await shot("6c-proxy-clip.png");
+    }
+
+    const frameFile = process.env.VAULT_SMOKE_SEQUENCE;
+    if (frameFile) {
+      const name = await openInPanel(frameFile);
+      const label = await until<string>(
+        "the sequence bar",
+        `document.querySelector('[data-sequence-label]')?.textContent ?? ''`,
+        Boolean,
+        15_000,
+      ).catch(() => "");
+      await shot("6d-sequence-frame.png");
+      if (label) {
+        await js(`document.querySelector('[data-sequence-play]').click()`);
+        const outcome = await js<Omit<PlayOutcome, "name">>(WATCH_PLAYER);
+        result.playback.sequence = { name, label, ...outcome };
+        await shot("6e-sequence-playing.png");
+      } else {
+        result.playback.sequence = {
+          name,
+          label: "",
+          preparing: false,
+          width: 0,
+          duration: 0,
+          playedTo: 0,
+          error: "no sequence bar appeared for this frame",
+        };
       }
     }
 

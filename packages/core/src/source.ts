@@ -9,9 +9,11 @@ import type {
   OrganizePlan,
   OrganizeRule,
   PlaybackPlan,
+  PlayOptions,
   RenamePlan,
   RenameRule,
   SearchQuery,
+  SequenceInfo,
   SourceErrorCode,
   ThumbSize,
   Volume,
@@ -36,7 +38,13 @@ export interface Source {
   probe(ref: EntryRef): Promise<MediaInfo>;
   /** A URL the UI can load. */
   thumb(ref: EntryRef, size: ThumbSize): Promise<string>;
-  playable(ref: EntryRef): Promise<PlaybackPlan>;
+  /**
+   * How to play it. When a proxy has to be made this starts it and answers with
+   * its progress; ask again (same arguments) to follow it to `ready`.
+   */
+  playable(ref: EntryRef, opts?: Partial<PlayOptions>): Promise<PlaybackPlan>;
+  /** The run of numbered frames this image belongs to (plate.1001.dpx …), or null if it's on its own. */
+  sequence(ref: EntryRef): Promise<SequenceInfo | null>;
   search(q: SearchQuery): Promise<ListPage>;
   /** Never touches disk. */
   planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
@@ -81,9 +89,14 @@ export abstract class BaseSource implements Source {
     void [ref, size];
     return this.later("thumb");
   }
-  playable(ref: EntryRef): Promise<PlaybackPlan> {
-    void ref;
+  playable(ref: EntryRef, opts?: Partial<PlayOptions>): Promise<PlaybackPlan> {
+    void [ref, opts];
     return this.later("playable");
+  }
+  /** Sources that can't see beside a file simply have no sequences. */
+  sequence(ref: EntryRef): Promise<SequenceInfo | null> {
+    void ref;
+    return Promise.resolve(null);
   }
   search(): Promise<ListPage> {
     return this.later("search");

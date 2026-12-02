@@ -3,13 +3,14 @@ import {
   SourceError,
   baseName,
   buildMediaUrl,
-  kindForName,
-  mayPlayNatively,
+  isFrameName,
   type EntryRef,
   type IpcResult,
   type ListOptions,
   type ListPage,
+  type PlayOptions,
   type PlaybackPlan,
+  type SequenceInfo,
   type ThumbSize,
   type Unsubscribe,
   type Volume,
@@ -53,15 +54,23 @@ export class LocalSource extends BaseSource {
     );
   }
 
-  /** Play it in the window if the container is one Chromium reads; otherwise it needs a proxy (not built yet). */
-  override playable(ref: EntryRef): Promise<PlaybackPlan> {
-    const name = baseName(ref.path);
-    if (!mayPlayNatively(name, kindForName(name, false))) {
-      return Promise.resolve({ kind: "proxy", url: null, ready: false });
-    }
-    return Promise.resolve({
-      kind: "native",
-      url: buildMediaUrl({ kind: "file", volumeId: ref.volumeId, path: ref.path }),
-    });
+  /**
+   * The main process looks inside the file: the window plays it as it is when it
+   * can, and otherwise makes a proxy. While one is being made this answers with its
+   * progress; ask again to follow it.
+   */
+  override async playable(ref: EntryRef, opts: Partial<PlayOptions> = {}): Promise<PlaybackPlan> {
+    return unwrap(
+      await this.bridge.playable({
+        ref,
+        opts: { mode: opts.mode ?? "auto", frameRate: opts.frameRate ?? null },
+      }),
+    );
+  }
+
+  /** Other frames of the same sequence, if this image is one of a numbered run. */
+  override async sequence(ref: EntryRef): Promise<SequenceInfo | null> {
+    if (!isFrameName(baseName(ref.path))) return null;
+    return unwrap(await this.bridge.sequence(ref));
   }
 }

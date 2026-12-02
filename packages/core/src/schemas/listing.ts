@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ENTRY_KINDS, entryRefSchema, entrySchema } from "./entry";
+import { rateSchema } from "./time";
 
 // The pieces of the Source interface that DATA_MODEL.md names but doesn't
 // sketch: how a folder is listed (paged, sorted, filtered) and what a Source
@@ -66,13 +67,38 @@ export function thumbSizeFor(cssWidth: number, pixelRatio = 1): ThumbSize {
   return (["small", "medium", "large"] as const).find((s) => THUMB_PIXELS[s] >= wanted) ?? "large";
 }
 
+/**
+ * How to play something. `native`: the window plays the file as it is. `proxy`:
+ * a copy the window can play is being made (`progress` 0..1, null if unknown)
+ * and `url` is set once `ready`; `error` is set instead if it couldn't be made.
+ * Ask again (same arguments) to see how it's going.
+ */
 export const playbackPlanSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("native"), url: z.string() }),
-  z.object({ kind: z.literal("proxy"), url: z.string().nullable(), ready: z.boolean() }),
+  z.object({
+    kind: z.literal("proxy"),
+    url: z.string().nullable(),
+    ready: z.boolean(),
+    progress: z.number().min(0).max(1).nullable().default(null),
+    error: z.string().max(500).nullable().default(null),
+  }),
   z.object({ kind: z.literal("stream"), url: z.string() }),
   z.object({ kind: z.literal("external"), app: z.enum(["maidenplayer"]) }),
 ]);
 export type PlaybackPlan = z.infer<typeof playbackPlanSchema>;
+
+/**
+ * What to play. `auto`: the file itself, natively when the window can, otherwise
+ * a proxy. `proxy`: always a proxy (the window failed to play the file).
+ * `sequence`: the run of numbered frames around this frame, as one clip at
+ * `frameRate` (frames have none of their own; null means 24).
+ */
+export const playOptionsSchema = z.object({
+  mode: z.enum(["auto", "proxy", "sequence"]),
+  frameRate: rateSchema.nullable(),
+});
+export type PlayOptions = z.infer<typeof playOptionsSchema>;
+export const DEFAULT_PLAY_OPTIONS: PlayOptions = { mode: "auto", frameRate: null };
 
 export const changeEventSchema = z.object({
   type: z.enum(["added", "removed", "changed"]),

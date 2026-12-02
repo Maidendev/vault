@@ -14,6 +14,7 @@ import fs from "node:fs/promises";
 import { Readable } from "node:stream";
 import { resolveRealInVolume } from "../fs/list";
 import type { VolumeService } from "../volumes";
+import type { PlaybackService } from "./playback";
 import type { ThumbnailService } from "./thumbnails";
 
 // vault-media:// — how the page gets pictures and video from this computer
@@ -74,13 +75,24 @@ async function serveFile(
 export function installMediaProtocol(deps: {
   volumes: VolumeService;
   thumbnails: ThumbnailService;
+  playback: PlaybackService;
 }): void {
-  const { volumes, thumbnails } = deps;
+  const { volumes, thumbnails, playback } = deps;
 
   async function respond(request: Request): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") return plain(405, "Not allowed");
     const media = parseMediaUrl(request.url);
     if (!media) return plain(400, "Bad request");
+
+    // A playable copy this app made: found by its hash id, never by a path from the page.
+    if (media.kind === "proxy") {
+      const proxy = playback.proxyPath(media.id);
+      const proxyStats = proxy ? await fs.lstat(proxy).catch(() => null) : null;
+      if (!proxy || !proxyStats || proxyStats.isSymbolicLink() || !proxyStats.isFile()) {
+        return plain(404, "Not found");
+      }
+      return serveFile(request, proxy, media.id, proxyStats);
+    }
 
     const name = baseName(media.path);
     if (!isServableKind(kindForName(name, false))) return plain(403, "Not available");

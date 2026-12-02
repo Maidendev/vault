@@ -17,6 +17,10 @@ import {
   listVolumesResponseSchema,
   menuCommandSchema,
   menuStateSchema,
+  playableRequestSchema,
+  playableResponseSchema,
+  sequenceRequestSchema,
+  sequenceResponseSchema,
   setFavoritesRequestSchema,
   setFavoritesResponseSchema,
   type IpcResult,
@@ -37,6 +41,8 @@ const entryActionResult = ipcResultSchema(entryActionResponseSchema);
 const openWithListResult = ipcResultSchema(openWithListResponseSchema);
 const compressResult = ipcResultSchema(compressResponseSchema);
 const copyInResult = ipcResultSchema(copyInResponseSchema);
+const playableResult = ipcResultSchema(playableResponseSchema);
+const sequenceResult = ipcResultSchema(sequenceResponseSchema);
 
 const refused: IpcResult<never> = {
   ok: false,
@@ -78,6 +84,18 @@ const bridge: VaultBridge = {
       setFavoritesResult,
       await ipcRenderer.invoke(IPC_CHANNELS.setFavorites, checked.data),
     );
+  },
+
+  playable: async (request) => {
+    const checked = playableRequestSchema.safeParse(request);
+    if (!checked.success) return refused;
+    return parsed(playableResult, await ipcRenderer.invoke(IPC_CHANNELS.playable, checked.data));
+  },
+
+  sequence: async (ref) => {
+    const checked = sequenceRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(sequenceResult, await ipcRenderer.invoke(IPC_CHANNELS.sequence, checked.data));
   },
 
   onVolumesChanged: (cb) => {

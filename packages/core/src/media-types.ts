@@ -2,8 +2,9 @@ import { splitExt } from "./paths";
 import type { EntryKind } from "./schemas/entry";
 
 // What the app's own window can show without help. The desktop main process
-// serves only these files to the page (vault-media://), and the preview panel
-// uses the same lists to decide between "play it", "show it" and "say why not".
+// serves only these files to the page (vault-media://). Whether a video or sound
+// file actually plays as it is, or needs a proxy, is decided by looking inside it
+// (apps/desktop/src/main/media/probe.ts), not by its extension.
 
 const MIME_BY_EXT: Readonly<Record<string, string>> = {
   // Video. .mov and .m4v are served as MP4: Chromium reads them with the same
@@ -31,7 +32,6 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 };
 
 const BROWSER_IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
-const NATIVE_VIDEO_EXT = new Set(["mp4", "m4v", "mov", "webm", "mkv"]);
 
 function extensionOf(name: string): string {
   return splitExt(name).ext.slice(1).toLowerCase();
@@ -45,18 +45,6 @@ export function mimeForName(name: string): string | null {
 /** Can an <img> show this file itself? (TIFF, EXR, DPX and camera RAW can't.) */
 export function canBrowserShowImage(name: string): boolean {
   return BROWSER_IMAGE_EXT.has(extensionOf(name));
-}
-
-/**
- * Worth trying in a <video> or <audio> element. A "yes" is only a container
- * check: the codec inside (ProRes, DNxHR, HEVC) can still fail, and the player
- * has to handle that.
- */
-export function mayPlayNatively(name: string, kind: EntryKind): boolean {
-  const ext = extensionOf(name);
-  if (kind === "video") return NATIVE_VIDEO_EXT.has(ext);
-  if (kind === "audio") return mimeForName(name)?.startsWith("audio/") ?? false;
-  return false;
 }
 
 /**

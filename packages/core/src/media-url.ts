@@ -9,14 +9,21 @@ import { THUMB_SIZES, type ThumbSize } from "./schemas/listing";
 //
 //   vault-media://file/<volumeId>/<path segments…>          the file itself, with ranges
 //   vault-media://thumb/<size>/<volumeId>/<path segments…>  a small picture of it
+//   vault-media://proxy/<id>                                 a playable copy the app made
+//                                                            (<id> is a 40-digit hash plus .mp4 or .m4a)
 
 export const MEDIA_SCHEME = "vault-media";
 
 export type MediaUrl =
   | { kind: "file"; volumeId: string; path: string }
-  | { kind: "thumb"; size: ThumbSize; volumeId: string; path: string };
+  | { kind: "thumb"; size: ThumbSize; volumeId: string; path: string }
+  | { kind: "proxy"; id: string };
+
+/** What a proxy's id looks like: the only thing the proxy route will look up. */
+export const PROXY_ID = /^[0-9a-f]{40}\.(mp4|m4a)$/;
 
 export function buildMediaUrl(media: MediaUrl): string {
+  if (media.kind === "proxy") return `${MEDIA_SCHEME}://proxy/${media.id}`;
   const tail = [media.volumeId, ...relPathSegments(media.path)].map(encodeURIComponent).join("/");
   return media.kind === "file"
     ? `${MEDIA_SCHEME}://file/${tail}`
@@ -33,6 +40,15 @@ export function parseMediaUrl(raw: string): MediaUrl | null {
 
   const parts = rest.split("/");
   const type = parts.shift()?.toLowerCase();
+  if (type === "proxy") {
+    let id: string;
+    try {
+      id = decodeURIComponent(parts.join("/"));
+    } catch {
+      return null;
+    }
+    return PROXY_ID.test(id) ? { kind: "proxy", id } : null;
+  }
   let size: ThumbSize | null = null;
   if (type === "thumb") {
     const wanted = parts.shift();

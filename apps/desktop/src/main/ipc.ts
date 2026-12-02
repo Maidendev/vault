@@ -1,6 +1,10 @@
 import {
   IPC_CHANNELS,
   SourceError,
+  baseName,
+  buildMediaUrl,
+  isFrameName,
+  kindForName,
   compressRequestSchema,
   compressResponseSchema,
   copyInRequestSchema,
@@ -15,6 +19,10 @@ import {
   listResponseSchema,
   listVolumesResponseSchema,
   menuStateSchema,
+  playableRequestSchema,
+  playableResponseSchema,
+  sequenceRequestSchema,
+  sequenceResponseSchema,
   setFavoritesRequestSchema,
   setFavoritesResponseSchema,
   type EntryRef,
@@ -33,6 +41,8 @@ import fs from "node:fs/promises";
 import type { z } from "zod";
 import type { FavoritesFileStore } from "./favorites";
 import { listDirectory, resolveRealInVolume } from "./fs/list";
+import type { PlaybackService } from "./media/playback";
+import { findSequence, sequenceInfoOf } from "./media/sequence";
 import type { MenuController } from "./menu";
 import type { FileOps } from "./ops";
 import type { VolumeService } from "./volumes";
@@ -52,13 +62,22 @@ interface IpcDeps {
   favorites: FavoritesFileStore;
   menu: MenuController;
   ops: FileOps;
+  playback: PlaybackService;
   /** The small picture shown under the pointer while files are dragged out. */
   dragIcon: (absPath: string) => Promise<NativeImage>;
   /** Is this URL the app's own page? */
   isAppUrl: (url: string) => boolean;
 }
 
-export function registerIpc({ volumes, favorites, menu, ops, dragIcon, isAppUrl }: IpcDeps): void {
+export function registerIpc({
+  volumes,
+  favorites,
+  menu,
+  ops,
+  playback,
+  dragIcon,
+  isAppUrl,
+}: IpcDeps): void {
   /** Only the app's own top-level page may call in. */
   const trusted = (event: IpcMainInvokeEvent | IpcMainEvent): boolean => {
     const frame = event.senderFrame;
@@ -108,6 +127,56 @@ export function registerIpc({ volumes, favorites, menu, ops, dragIcon, isAppUrl 
     if (!volume) throw new SourceError("offline", "This drive is no longer connected");
     return resolveRealInVolume(volume.mountPath, ref.path);
   }
+
+  /** A plain file on a connected drive (not a link, not a folder): its real path and a fingerprint of its state. */
+  async function plainFile(ref: EntryRef): Promise<{ absPath: string; fingerprint: string }> {
+    const absPath = await absolutePathOf(ref);
+    const stats = await fs.lstat(absPath).catch(() => {
+      throw new SourceError("notFound", "That file isn't there any more");
+    });
+    if (stats.isSymbolicLink() || !stats.isFile()) {
+      throw new SourceError("invalid", "That isn't a file");
+    }
+    return { absPath, fingerprint: `${stats.size}:${Math.round(stats.mtimeMs)}` };
+  }
+
+  // Playing. Video and audio play as they are when the window can decode them, or
+  // through a proxy the app makes; an image that is one frame of a numbered run can
+  // play the whole run. The page asks again to follow a proxy to the end.
+  handle(
+    IPC_CHANNELS.playable,
+    playableRequestSchema,
+    playableResponseSchema,
+    async ({ ref, opts }) => {
+      const name = baseName(ref.path);
+      const kind = kindForName(name, false);
+      if (opts.mode === "sequence" ? !isFrameName(name) : kind !== "video" && kind !== "audio") {
+        throw new SourceError("invalid", "This kind of item can't be played");
+      }
+      const { absPath, fingerprint } = await plainFile(ref);
+      const result = await playback.plan({
+        absPath,
+        fingerprint,
+        mode: opts.mode,
+        frameRate: opts.frameRate,
+        sequence: opts.mode === "sequence" ? await findSequence(absPath) : null,
+      });
+      if (result.kind === "native") {
+        return {
+          kind: "native" as const,
+          url: buildMediaUrl({ kind: "file", volumeId: ref.volumeId, path: ref.path }),
+        };
+      }
+      return result;
+    },
+  );
+
+  handle(IPC_CHANNELS.sequence, sequenceRequestSchema, sequenceResponseSchema, async (ref) => {
+    if (!isFrameName(baseName(ref.path))) return null;
+    const { absPath } = await plainFile(ref);
+    const found = await findSequence(absPath);
+    return found ? sequenceInfoOf(found) : null;
+  });
 
   // Show in Explorer / Finder. A drive's top folder is opened; anything else is shown selected.
   handle(IPC_CHANNELS.reveal, entryActionRequestSchema, entryActionResponseSchema, async (ref) => {

@@ -8,6 +8,9 @@ import type {
   MenuState,
   Notice,
   OpenWithApp,
+  PlayableRequest,
+  PlaybackPlan,
+  SequenceInfo,
   Volume,
 } from "@maiden-vault/core";
 
@@ -24,6 +27,10 @@ export interface VaultBridge {
   /** Pinned folders, kept in the app's data folder. */
   getFavorites(): Promise<IpcResult<Favorite[]>>;
   setFavorites(favorites: Favorite[]): Promise<IpcResult<true>>;
+  /** How to play a file or image sequence; starts a proxy when one is needed. Ask again to follow it. */
+  playable(request: PlayableRequest): Promise<IpcResult<PlaybackPlan>>;
+  /** The run of numbered frames around an image, or null if it's on its own. */
+  sequence(ref: EntryRef): Promise<IpcResult<SequenceInfo | null>>;
   /** Fires when a drive is mounted, ejected or changes. Returns the unsubscribe. */
   onVolumesChanged(cb: () => void): () => void;
   /** Show a file or folder in Explorer / Finder. */

@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { entryRefSchema } from "./entry";
 import { favoritesSchema } from "./favorite";
-import { listOptionsSchema, listPageSchema } from "./listing";
+import {
+  listOptionsSchema,
+  listPageSchema,
+  playOptionsSchema,
+  playbackPlanSchema,
+} from "./listing";
+import { sequenceInfoSchema } from "./sequence";
 import { volumeSchema } from "./volume";
 
 // The desktop IPC contract: one channel per Source method. Both sides parse
@@ -39,6 +45,10 @@ export const IPC_CHANNELS = {
   startDrag: "vault:startDrag",
   /** Main → renderer: progress or a result worth showing. Payload is a Notice. */
   notice: "vault:notice",
+  /** How to play a file or image sequence; starts making a proxy when one is needed. */
+  playable: "vault:playable",
+  /** The run of numbered frames around an image file, or null if it stands alone. */
+  sequence: "vault:sequence",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -72,6 +82,15 @@ export const listRequestSchema = z.object({ dir: entryRefSchema, opts: listOptio
 export type ListRequest = z.infer<typeof listRequestSchema>;
 
 export const listResponseSchema = listPageSchema;
+
+// Playing: the page names a file by EntryRef and says what it wants; the main
+// process decides between the file itself and a proxy, and answers with an address.
+export const playableRequestSchema = z.object({ ref: entryRefSchema, opts: playOptionsSchema });
+export type PlayableRequest = z.infer<typeof playableRequestSchema>;
+export const playableResponseSchema = playbackPlanSchema;
+
+export const sequenceRequestSchema = entryRefSchema;
+export const sequenceResponseSchema = sequenceInfoSchema.nullable();
 
 // Reveal and copy-path name one file or folder; the main process turns the
 // reference into a path on a connected drive, or refuses it.
