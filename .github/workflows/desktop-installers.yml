@@ -4,7 +4,10 @@
 #
 # Run it from the Actions tab ("Run workflow") or by pushing a tag like v0.1.0.
 # It never runs on pull requests, so repo secrets are never handed to a fork.
-# It only builds and uploads files to the run; it does not publish a release.
+# A manual run only builds and uploads files to the run. Pushing a tag like v0.1.0 also
+# publishes a GitHub Release with the installers and the update files (latest.yml,
+# latest-mac.yml) that Help > Check for Updates in the app reads. The tag must match the
+# version in apps/desktop/package.json (the release job checks).
 #
 # Mac signing and notarization turn on by themselves when these repository secrets
 # exist (Settings > Secrets and variables > Actions). See apps/desktop/INSTALLERS.md.
@@ -64,7 +67,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: maiden-vault-windows
-          path: apps/desktop/release/*.exe
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/latest.yml
           if-no-files-found: error
 
   mac:
@@ -133,4 +139,40 @@ jobs:
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest-mac.yml
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    # Only for a pushed tag. A manual run never publishes anything.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+      - name: The files match the tag
+        run: |
+          ls -la release-files
+          want="${GITHUB_REF_NAME#v}"
+          for f in release-files/latest.yml release-files/latest-mac.yml; do
+            [ -f "$f" ] || { echo "Missing $f"; exit 1; }
+            got="$(sed -n 's/^version: *//p' "$f" | head -1 | tr -d "\"'")"
+            echo "$f says version $got; tag says $want"
+            [ "$got" = "$want" ] || { echo "Version in $f does not match the tag"; exit 1; }
+          done
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-files/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Maiden Vault ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            --notes "Windows: the installer isn't signed yet, so SmartScreen may say 'unknown publisher' (More info, then Run anyway). Mac: the apps aren't signed yet; open with right-click, then Open. An installed Windows copy updates itself from Help > Check for Updates."

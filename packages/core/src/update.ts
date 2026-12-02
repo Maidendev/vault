@@ -71,6 +71,44 @@ export function compareVersions(a: string, b: string): -1 | 0 | 1 {
   return 0;
 }
 
+/**
+ * Release notes as plain text for a dialog. GitHub serves them as HTML (or, for
+ * several versions at once, a list of { version, note }); anything else gives null.
+ */
+export function plainReleaseNotes(raw: unknown, max = 2000): string | null {
+  let html: string;
+  if (typeof raw === "string") {
+    html = raw;
+  } else if (Array.isArray(raw)) {
+    html = raw
+      .map((item: unknown) =>
+        typeof item === "object" && item !== null && "note" in item && typeof item.note === "string"
+          ? item.note
+          : "",
+      )
+      .join("\n");
+  } else {
+    return null;
+  }
+  const text = html
+    // Line breaks in the HTML source between tags mean nothing; only the tags do.
+    .replace(/>\s+</g, "><")
+    .replace(/<\/h[1-6]\b[^>]*>/gi, "\n\n")
+    .replace(/<(br|\/p|\/li|\/ul|\/ol)\b[^>]*>/gi, "\n")
+    .replace(/<li\b[^>]*>/gi, "- ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (text === "") return null;
+  return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+}
+
 /** Decide what a downloaded feed means for the version that's running. */
 export function evaluateManifest(raw: unknown, current: string): UpdateCheckResult {
   const parsed = updateManifestSchema.safeParse(raw);

@@ -8,6 +8,16 @@ directories:
   output: release
   buildResources: resources
 
+# Where the app looks for updates (Help > Check for Updates). electron-builder writes this
+# into the app and makes latest.yml / latest-mac.yml beside the installers; the release
+# workflow attaches them to the GitHub Release. Builds run with --publish never: only the
+# workflow's release job publishes.
+publish:
+  provider: github
+  owner: Maidendev
+  repo: vault
+  releaseType: release
+
 # Only the built app and the two packages that stay as require() calls ship.
 # Everything else (react, zod, @maiden-vault/*) is bundled into dist/ by Vite.
 files:

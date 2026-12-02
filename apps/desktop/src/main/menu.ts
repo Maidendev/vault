@@ -65,7 +65,7 @@ export function installMenu(deps: MenuDeps): MenuController {
   }
 
   async function checkForUpdates(): Promise<void> {
-    await presentUpdateResult(await deps.updates.check(), deps.getWindow());
+    await presentUpdateResult(await deps.updates.check(), deps.getWindow(), deps.updates);
   }
 
   async function about(): Promise<void> {

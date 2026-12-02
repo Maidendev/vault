@@ -19,6 +19,34 @@ How one Mac build machine makes all three: `scripts/stage-ffmpeg.mjs` downloads 
 and the Apple Silicon ffmpeg, and `scripts/after-pack.mjs` puts the right one in each app
 before signing. electron-builder then joins the two into the universal app.
 
+## Releasing, and how people update
+
+People install once; after that **Help ▸ Check for Updates** does the rest. The app reads
+the newest release on GitHub (`Maidendev/vault`), and on Windows downloads it, checks its
+hash, and restarts into it, keeping files and settings.
+
+To ship a new version:
+
+1. Change `version` in `apps/desktop/package.json` (for example `0.1.1`) and commit.
+2. Tag and push: `git tag v0.1.1 && git push origin v0.1.1`.
+3. The workflow builds Windows and Mac, checks that `latest.yml` and `latest-mac.yml` say
+   the same version as the tag, and publishes a GitHub Release with the installers and those
+   two files. Installed copies see it at their next Check for Updates.
+
+Rules the updater depends on: the tag is `v` + the package version; a version must be higher
+than the last (`0.1.1` > `0.1.0`); the release must be published, not a draft or pre-release;
+never delete or edit the files of a published release (installed copies compare hashes).
+A manual workflow run builds files but never publishes.
+
+- **Windows** updates in place. The installer isn't signed, so SmartScreen warns on the
+  first install; updates don't repeat that.
+- **Mac** opens the release page instead, because a Mac app can only replace itself once it
+  is signed and notarized. After the signing secrets below exist, set `IN_PLACE` to true for
+  macOS in `src/main/updater.ts` and ship a release; Macs update in place from that one on
+  (VERIFY on a Mac).
+- The release is **public** because the repository is. That includes the GPL ffmpeg inside
+  the installers (see Known gaps).
+
 ## State today
 
 - **Windows:** builds and the packaged app starts. **Not signed**, so Windows SmartScreen
@@ -142,8 +170,7 @@ Either way, a new publisher still gets SmartScreen warnings until it builds repu
 
 - `ffmpeg-static` is a GPL build and is inside every installer. These installers are for
   testing until the licence decision in `docs/plan/BUILD_PHASES.md` is made.
-- There is no update feed, so installers do not update themselves yet (Help → Check for
-  Updates has no address: `UPDATE_FEED_URL` in `src/main/updater.ts`).
-- The version is `0.0.0` in `apps/desktop/package.json`; change it before sharing a build.
+- Copies installed before `0.1.0` (version `0.0.0`) have no updater: reinstall once from the
+  `0.1.0` installer, and every update after that is in place.
 - The Mac code (Open with, zip, drives) has not been run on a Mac. The workflow only proves
   the app starts there.

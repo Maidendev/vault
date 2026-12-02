@@ -14,6 +14,7 @@ const external = [
   "electron",
   "systeminformation",
   "ffmpeg-static",
+  "electron-updater",
   ...builtinModules,
   ...builtinModules.map((name) => `node:${name}`),
 ];

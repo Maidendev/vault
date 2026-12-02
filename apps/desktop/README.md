@@ -48,7 +48,7 @@ notarization and the GitHub secrets, step by step.**
 | `src/main/media/ffmpeg.ts` | The bundled ffmpeg: one frame as a JPEG. Argument arrays only; `posterArgs` is tested. |
 | `src/main/ops/` | What Vault does to files on request, with no Electron imports so it's tested on a real folder: `index.ts` (open, Open with, zip, drop-in copy, undo; every change is planned, confirmed or labelled, journaled first, never overwrites, never deletes), `copy.ts`, `compress.ts` (OS `tar` / `ditto` / `zip`), `openwith.ts` (registry on Windows, NSWorkspace on macOS), `journal.ts` (append-only `journal.jsonl`). |
 | `src/main/menu.ts` | The native menu bar. Sends commands to the page; takes back what's on screen so items grey out and tick. |
-| `src/main/updater.ts` | Help ▸ Check for Updates: reads a JSON feed over HTTPS and offers the download page. |
+| `src/main/updater.ts` | Help ▸ Check for Updates. Installed app: `electron-updater` reads `latest.yml` from the newest GitHub Release (`Maidendev/vault`); on Windows it downloads (sha512-checked), shows progress on the taskbar, and restarts into the new version; on a Mac it opens the release page until the app is signed. Unpackaged: a JSON feed named by `VAULT_UPDATE_FEED`. Manual only: nothing runs on its own. |
 | `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
 | `electron-builder.yml`, `scripts/stage-ffmpeg.mjs`, `scripts/after-pack.mjs`, `resources/` | Installers: the builder config, the per-architecture Mac ffmpeg download and the hook that puts the right one in each app, and the app icon (a placeholder). |
 | `src/main/smoke.ts` | The self-check behind `npm run smoke:desktop`. Never runs in a packaged app. |
@@ -72,8 +72,9 @@ notarization and the GitHub secrets, step by step.**
   the program's only argument (no shell). A drop-in copy lists what it will do and asks first.
 - ffmpeg is the bundled binary, run with an argument array (the input is passed as
   `file:<path>`), never through a shell.
-- Check for Updates talks only to an HTTPS feed address, sends nothing but the request, and
-  opens the download page only if its address is HTTPS.
+- Check for Updates talks only to GitHub over HTTPS (or, unpackaged, the one feed address you
+  set), sends nothing but the request, downloads only after the person agrees, checks the
+  file's sha512 against `latest.yml`, and opens a release page only if its address is HTTPS.
 - Paths from the page are volume-relative. The main process resolves them against a drive
   it listed itself and refuses anything that would land outside it.
 - PowerShell is run by full path with fixed commands in an argument array; nothing from the
@@ -116,5 +117,8 @@ notarization and the GitHub secrets, step by step.**
   couldn't be converted for preview."
 - Electron's `createThumbnailFromPath` is not used on Windows: it failed for every video.
 - `ffmpeg-static` is a GPL build; shipping it needs a licence decision before installers.
-- Update checking has no feed address yet (`UPDATE_FEED_URL` in `src/main/updater.ts`).
+- Updates: Windows updates in place; a Mac can't until the app is signed and notarized
+  (`IN_PLACE` in `src/main/updater.ts`), so it opens the release page. The release is public
+  (the repo is), so the update files are too. Windows updates aren't signature-checked
+  (no certificate yet), only hash-checked against the release's `latest.yml`.
 - Eject isn't offered.

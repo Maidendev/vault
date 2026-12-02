@@ -370,3 +370,20 @@ Update this list at the end of every session.
     acting on it as one (copy, trash, drag) is a later Phase 1 slice. Proxies are for looking:
     1280 px, first audio track only, no alpha, pixel aspect ratio not applied. The player has
     the browser's controls (no frame step, no timecode, no JKL) until the full player.
+- 2026-12-01 — **In-app updates and release `0.1.0`** (same branch). Added `electron-updater`
+  6.8.11 (you approved the new dependency). Help ▸ Check for Updates now reads the newest
+  GitHub Release (`Maidendev/vault`, public); on Windows it downloads after you agree
+  (progress on the taskbar and in the page, sha512-checked), then restarts into the new
+  version. A Mac opens the release page until the app is signed (`IN_PLACE`). Version is
+  `0.1.0`; builds run `--publish never`; the workflow's new `release` job publishes a GitHub
+  Release (installers, `latest.yml`, `latest-mac.yml`) only for a `v*` tag, after checking the
+  files' version equals the tag. `plainReleaseNotes` (tested) turns GitHub's HTML notes into
+  the dialog text. Steps for the next release are in `apps/desktop/INSTALLERS.md`.
+  - **Checked:** typecheck, lint, tests; the Windows installer builds locally (121 MB) with
+    `latest.yml` and a blockmap, `app-update.yml` baked in, `electron-updater` inside the app,
+    and the packaged app starts.
+  - **Not checked until a second release exists:** a real in-place update (download, restart,
+    new version running). The release's own files and the GitHub lookup are checked after
+    publishing (see below). Mac in-place updates need signing and a Mac.
+  - **Note:** the release is public, so the installers, including the GPL ffmpeg, are
+    downloadable by anyone. The licence decision above is still open.

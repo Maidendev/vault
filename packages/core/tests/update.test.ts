@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { compareVersions, evaluateManifest, updateManifestSchema } from "../src";
+import { compareVersions, evaluateManifest, plainReleaseNotes, updateManifestSchema } from "../src";
 import { test } from "./_harness";
 
 test("versions compare by number, not by text", () => {
@@ -63,4 +63,30 @@ test("a feed that isn't well-formed, or points anywhere but https, is rejected",
     });
   }
   assert.equal(updateManifestSchema.safeParse(feed).success, true);
+});
+
+test("release notes from GitHub become plain text", () => {
+  assert.equal(
+    plainReleaseNotes(
+      "<h2>What's new</h2>\n<ul>\n<li>Plays ProRes &amp; DNxHR</li>\n<li>Image sequences</li>\n</ul>",
+    ),
+    "What's new\n\n- Plays ProRes & DNxHR\n- Image sequences",
+  );
+  assert.equal(plainReleaseNotes("Fixed <b>a</b> bug<br>Second line"), "Fixed a bug\nSecond line");
+  // Several versions at once: the notes are joined.
+  assert.equal(
+    plainReleaseNotes([
+      { version: "1.1.0", note: "<p>One</p>" },
+      { version: "1.0.5", note: "Two" },
+    ]),
+    "One\n\nTwo",
+  );
+  // Nothing readable is null; markup can't smuggle in a tag.
+  assert.equal(plainReleaseNotes(null), null);
+  assert.equal(plainReleaseNotes(""), null);
+  assert.equal(plainReleaseNotes("<script></script>"), null);
+  assert.equal(plainReleaseNotes("<img src=x onerror=alert(1)>hi"), "hi");
+  // Long notes are cut.
+  const cut = plainReleaseNotes("x".repeat(3000), 100);
+  assert.ok(cut !== null && cut.length === 101 && cut.endsWith("…"));
 });

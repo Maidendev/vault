@@ -1,7 +1,7 @@
 {
   "name": "@maiden-vault/desktop",
   "productName": "Maiden Vault",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Maiden Vault desktop app.",
   "author": "Maiden Media Solutions Inc.",
@@ -13,11 +13,12 @@
     "start": "node scripts/start.mjs",
     "smoke": "node scripts/smoke.mjs",
     "stage-ffmpeg": "node scripts/stage-ffmpeg.mjs",
-    "pack": "node scripts/build.mjs && electron-builder --dir",
-    "dist:win": "node scripts/build.mjs && electron-builder --win --x64",
-    "dist:mac": "node scripts/stage-ffmpeg.mjs && node scripts/build.mjs && electron-builder --mac --x64 --arm64 --universal"
+    "pack": "node scripts/build.mjs && electron-builder --dir --publish never",
+    "dist:win": "node scripts/build.mjs && electron-builder --win --x64 --publish never",
+    "dist:mac": "node scripts/stage-ffmpeg.mjs && node scripts/build.mjs && electron-builder --mac --x64 --arm64 --universal --publish never"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "ffmpeg-static": "5.3.0",
     "systeminformation": "5.33.31"
   },
