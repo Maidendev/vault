@@ -48,8 +48,15 @@ React components shared by the desktop app and the website. **Components only ta
   The menu supports separators, disabled items and submenus. Cards drag out to other apps;
   files dropped on the Files area or a folder card are copied in after the host confirms.
   Without a host (the website) none of these appear.
-- **Placeholder (disabled):** search, Batch rename, Review, Open in MaidenPlayer, the Notes
-  and QC tabs, Maiden Cloud, Collections.
+- **Details:** for a video, audio file or image the panel asks the Source to `probe` it and
+  shows everything inside, in sections like MaidenPlayer's File Information: Media (format,
+  duration as timecode and frames, start timecode, reel, bitrate, created, written by),
+  Video or Image (codec and profile, level, resolution, aspect ratios, frame rate, scan,
+  pixel format, bit depth, chroma, alpha, colour, HDR, bitrate, GOP), one Audio section per
+  track, and Subtitles. A field the file doesn't state is left out, not shown as a dash.
+  A Source that can't look inside files (the website's samples) shows only the file facts.
+- **Placeholder (disabled):** search, Batch rename, Review, the Notes and QC tabs, Maiden
+  Cloud, Collections.
 
 ## Using it in an app
 

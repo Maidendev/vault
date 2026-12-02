@@ -19,6 +19,8 @@ import {
   menuStateSchema,
   playableRequestSchema,
   playableResponseSchema,
+  probeRequestSchema,
+  probeResponseSchema,
   sequenceRequestSchema,
   sequenceResponseSchema,
   setFavoritesRequestSchema,
@@ -43,6 +45,7 @@ const compressResult = ipcResultSchema(compressResponseSchema);
 const copyInResult = ipcResultSchema(copyInResponseSchema);
 const playableResult = ipcResultSchema(playableResponseSchema);
 const sequenceResult = ipcResultSchema(sequenceResponseSchema);
+const probeResult = ipcResultSchema(probeResponseSchema);
 
 const refused: IpcResult<never> = {
   ok: false,
@@ -90,6 +93,12 @@ const bridge: VaultBridge = {
     const checked = playableRequestSchema.safeParse(request);
     if (!checked.success) return refused;
     return parsed(playableResult, await ipcRenderer.invoke(IPC_CHANNELS.playable, checked.data));
+  },
+
+  probe: async (ref) => {
+    const checked = probeRequestSchema.safeParse(ref);
+    if (!checked.success) return refused;
+    return parsed(probeResult, await ipcRenderer.invoke(IPC_CHANNELS.probe, checked.data));
   },
 
   sequence: async (ref) => {

@@ -8,6 +8,7 @@ import {
   type IpcResult,
   type ListOptions,
   type ListPage,
+  type MediaInfo,
   type PlayOptions,
   type PlaybackPlan,
   type SequenceInfo,
@@ -66,6 +67,11 @@ export class LocalSource extends BaseSource {
         opts: { mode: opts.mode ?? "auto", frameRate: opts.frameRate ?? null },
       }),
     );
+  }
+
+  /** Everything inside the file (codec, size, frame rate, audio, timecode), read by the main process. */
+  override async probe(ref: EntryRef): Promise<MediaInfo> {
+    return unwrap(await this.bridge.probe(ref));
   }
 
   /** Other frames of the same sequence, if this image is one of a numbered run. */

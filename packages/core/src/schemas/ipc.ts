@@ -7,6 +7,7 @@ import {
   playOptionsSchema,
   playbackPlanSchema,
 } from "./listing";
+import { mediaInfoSchema } from "./media";
 import { sequenceInfoSchema } from "./sequence";
 import { volumeSchema } from "./volume";
 
@@ -49,6 +50,8 @@ export const IPC_CHANNELS = {
   playable: "vault:playable",
   /** The run of numbered frames around an image file, or null if it stands alone. */
   sequence: "vault:sequence",
+  /** Everything inside a media file: codec, size, frame rate, audio, timecode. */
+  probe: "vault:probe",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -88,6 +91,10 @@ export const listResponseSchema = listPageSchema;
 export const playableRequestSchema = z.object({ ref: entryRefSchema, opts: playOptionsSchema });
 export type PlayableRequest = z.infer<typeof playableRequestSchema>;
 export const playableResponseSchema = playbackPlanSchema;
+
+// What is inside a file, for the Details panel.
+export const probeRequestSchema = entryRefSchema;
+export const probeResponseSchema = mediaInfoSchema;
 
 export const sequenceRequestSchema = entryRefSchema;
 export const sequenceResponseSchema = sequenceInfoSchema.nullable();

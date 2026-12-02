@@ -28,7 +28,7 @@ export const probeInfoSchema = z.object({
 export type ProbeInfo = z.infer<typeof probeInfoSchema>;
 
 /** Splits on commas that aren't inside (…) or […]. */
-function topLevelParts(text: string): string[] {
+export function topLevelParts(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let current = "";

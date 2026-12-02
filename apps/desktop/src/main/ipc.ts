@@ -21,6 +21,8 @@ import {
   menuStateSchema,
   playableRequestSchema,
   playableResponseSchema,
+  probeRequestSchema,
+  probeResponseSchema,
   sequenceRequestSchema,
   sequenceResponseSchema,
   setFavoritesRequestSchema,
@@ -41,6 +43,7 @@ import fs from "node:fs/promises";
 import type { z } from "zod";
 import type { FavoritesFileStore } from "./favorites";
 import { listDirectory, resolveRealInVolume } from "./fs/list";
+import { readMediaInfo } from "./media/details";
 import type { PlaybackService } from "./media/playback";
 import { findSequence, sequenceInfoOf } from "./media/sequence";
 import type { MenuController } from "./menu";
@@ -170,6 +173,20 @@ export function registerIpc({
       return result;
     },
   );
+
+  // What is inside a media file, for the Details panel. Only video, audio and images are
+  // opened; ffmpeg reads the file and its output is parsed, never trusted (media/details.ts).
+  handle(IPC_CHANNELS.probe, probeRequestSchema, probeResponseSchema, async (ref) => {
+    const name = baseName(ref.path);
+    const kind = kindForName(name, false);
+    if (kind !== "video" && kind !== "audio" && kind !== "image") {
+      throw new SourceError("invalid", "This kind of item has no media details");
+    }
+    const { absPath, fingerprint } = await plainFile(ref);
+    const info = await readMediaInfo(absPath, { isImage: kind === "image", fingerprint });
+    if (!info) throw new SourceError("invalid", "This file's details couldn't be read");
+    return info;
+  });
 
   handle(IPC_CHANNELS.sequence, sequenceRequestSchema, sequenceResponseSchema, async (ref) => {
     if (!isFrameName(baseName(ref.path))) return null;

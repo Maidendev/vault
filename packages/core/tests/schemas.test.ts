@@ -256,7 +256,7 @@ class StubSource extends BaseSource {
 
 const stub = new StubSource();
 await assert.rejects(
-  () => stub.probe(),
+  () => stub.probe({ sourceId: "stub", volumeId: "v1", path: "clip.mov" }),
   (e: unknown) => e instanceof SourceError && e.code === "notImplemented",
 );
 await assert.rejects(

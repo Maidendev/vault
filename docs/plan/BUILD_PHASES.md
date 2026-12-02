@@ -409,3 +409,27 @@ Update this list at the end of every session.
   - **Reminder:** copies installed before `0.1.0` (version `0.0.0`) show the old "format can't
     be played" message and "Update checking isn't set up"; they can't update themselves.
     Install `0.1.0` once.
+- 2026-12-02 — **Full file information in Details; no "Open in MaidenPlayer" button** (same
+  branch). Released `0.1.1` first (opens where it was left). Then: the disabled "Open in
+  MaidenPlayer" button is gone from the top bar (double-click opens a file and "Open with"
+  lists the others; the disabled File-menu item is still there). `Source.probe` is built:
+  `MediaInfo` (schemas/media.ts) is extended and the Details panel shows it in sections like
+  MaidenPlayer's File Information: Media, Video (or Image), one Audio section per track,
+  Subtitles. Read by `main/media/details.ts` from ffmpeg's own description (no ffprobe in the
+  bundle), plus the H.264 / HEVC level (`trace_headers`) and the GOP (frame types of the first
+  120 frames); labels live in `core/media-format.ts`. New channel `vault:probe`.
+  - **Checked:** typecheck, lint, format, 22 test files (`details.test.ts` and
+    `media-format.test.ts` are new; the first is on real ffmpeg output from three DEMO_FOOTAGE
+    files, which found two real bugs: the `rgb48le` pixel format and ffmpeg's separate
+    "SAR … DAR …" part). The real reader on DEMO_FOOTAGE: `Red One_AUDIO_STEM_TEST.mp4` gives
+    level 4, 24 fps, 1920 × 800, 12:5, 4560 kb/s video, AAC LC 5.1, the same as MaidenPlayer;
+    the ProRes 4444 XQ file gives 12-bit 4:4:4 with alpha, timecode `16:00:23:05` and its reel;
+    the HEVC MKV gives level 4 and its 36 subtitle tracks. The real app shows the sections in the
+    Details panel (self-check, `details panel:` lines); about 0.3 to 0.5 s per file.
+  - **Not the same as MaidenPlayer:** its "B-frames: 2" is a reorder depth that ffmpeg's
+    description doesn't give; the panel says whether a file is intra-only or Long-GOP, whether
+    it uses B-frames, and the keyframe interval when two keyframes were seen in the first 120
+    frames. Dolby Vision and HDR10+ are shown as plain HDR (PQ). Camera make and model are not
+    read yet. Mac and a feature-length 4K file are not checked.
+  - **Layout:** the panel is long now and scrolls inside its dock; drag the divider above it or
+    hide Preview to see more at once.

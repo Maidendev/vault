@@ -60,6 +60,8 @@ interface SmokeResult {
       fullscreen: boolean;
     } | null;
     imagePreview: { name: string; width: number } | null;
+    /** The Details panel for the selected video: one line per section, "Video: Codec=… | Level=…". */
+    details: string[] | null;
   };
   /**
    * Only filled when VAULT_SMOKE_PLAYBACK names a clip the window can't decode as it is
@@ -128,6 +130,7 @@ export function runSmoke(
       picturesLoaded: 0,
       video: null,
       imagePreview: null,
+      details: null,
     },
     playback: { clip: null, sequence: null },
     fileOps: {
@@ -394,6 +397,15 @@ export function runSmoke(
         })()`);
         result.media.video = outcome;
         await shot("6-video-preview.png");
+
+        // The Details panel reads everything inside the file (codec, level, colour, audio …).
+        result.media.details = await until<string[]>(
+          "the file details in the Details panel",
+          `Array.from(document.querySelectorAll('section')).filter((s) => s.querySelector('h3')).map((s) => s.querySelector('h3').textContent + ': ' + Array.from(s.querySelectorAll('dt')).map((dt) => dt.textContent + '=' + dt.nextElementSibling?.textContent).join(' | '))`,
+          (sections) => sections.length > 0,
+          15_000,
+        ).catch(() => []);
+        await shot("6c-details.png");
       }
 
       // Select an image: it should appear in the preview.

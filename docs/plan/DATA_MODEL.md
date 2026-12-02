@@ -63,6 +63,10 @@ until Phase 2, except `ThumbSize`, which is now real: `small | medium | large | 
 ## Media info (from ffprobe, stored once per fingerprint)
 
 ```ts
+// Extended in Phase 1 for the Details panel (schemas/media.ts has the full, current shape):
+// durationSeconds, bitrateKbps, createdAt, encoder; video also has tag, level, dar, pixelFormat,
+// alpha, bitrateKbps, gop {structure, keyframeInterval, bFrames}; audio also has profile,
+// bitrateKbps, language; width, height, channels and sampleRate may be null.
 export const mediaInfoSchema = z.object({
   container: z.string(),
   durationFrames: z.number().int().nullable(),

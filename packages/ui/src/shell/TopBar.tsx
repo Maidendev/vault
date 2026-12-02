@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, PencilLine, Play, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, PencilLine, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import lockup from "../assets/maiden-lockup.png";
 
@@ -72,15 +72,6 @@ export function TopBar({ canBack, canForward, onBack, onForward, breadcrumb }: T
         </button>
         <button type="button" className={BAR_BUTTON} disabled title={LATER}>
           Review
-        </button>
-        <button
-          type="button"
-          disabled
-          title={LATER}
-          className="flex h-8 items-center gap-1.5 rounded-button border border-primary-border bg-primary px-3.5 font-semibold text-primary-foreground"
-        >
-          <Play size={14} fill="currentColor" aria-hidden="true" />
-          Open in MaidenPlayer
         </button>
       </div>
     </header>

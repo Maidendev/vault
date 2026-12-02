@@ -607,7 +607,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     details: {
       icon: icon(Info),
       tone: "card",
-      content: <DetailsPanel entry={selected} volume={volume} />,
+      content: <DetailsPanel source={source} entry={selected} volume={volume} />,
     },
   };
 

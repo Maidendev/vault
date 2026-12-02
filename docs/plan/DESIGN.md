@@ -44,7 +44,8 @@ a token so light can follow.
 ### Browser (`design/Main.dc.html`)
 
 - **Top bar:** logo + VAULT tag · back/forward · breadcrumb (volume icon › folders) ·
-  search (names, notes, metadata) · Batch rename · Review · **Open in MaidenPlayer** (primary).
+  search (names, notes, metadata) · Batch rename · Review. (There is no "Open in MaidenPlayer"
+  button: double-click opens a file in its default app and "Open with" lists the others.)
 - **Sidebar (232 px):** Favorites · This computer (each volume with free space and a usage
   bar; selected volume in the purple fill) · Maiden Cloud (sync state) · Collections and smart
   collections with counts.

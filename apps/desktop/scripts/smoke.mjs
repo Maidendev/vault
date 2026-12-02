@@ -91,6 +91,11 @@ if (media.opened) {
     console.log(`  playback clock: ${v.timeline}`);
     mediaOk &&= !v.error && v.width > 0 && v.playedTo > 0.5;
   }
+  if (media.details) {
+    console.log(`  details panel:  ${media.details.length} section(s)`);
+    for (const line of media.details) console.log(`    ${line}`);
+    mediaOk &&= media.details.length > 0;
+  }
   if (media.imagePreview) {
     console.log(
       `  image preview:  ${media.imagePreview.name} — ${media.imagePreview.width}px wide in the panel`,

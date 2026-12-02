@@ -4,6 +4,7 @@ import type {
   IpcResult,
   ListPage,
   ListRequest,
+  MediaInfo,
   MenuCommand,
   MenuState,
   Notice,
@@ -29,6 +30,8 @@ export interface VaultBridge {
   setFavorites(favorites: Favorite[]): Promise<IpcResult<true>>;
   /** How to play a file or image sequence; starts a proxy when one is needed. Ask again to follow it. */
   playable(request: PlayableRequest): Promise<IpcResult<PlaybackPlan>>;
+  /** Everything inside a media file: codec, size, frame rate, audio, timecode. */
+  probe(ref: EntryRef): Promise<IpcResult<MediaInfo>>;
   /** The run of numbered frames around an image, or null if it's on its own. */
   sequence(ref: EntryRef): Promise<IpcResult<SequenceInfo | null>>;
   /** Fires when a drive is mounted, ejected or changes. Returns the unsubscribe. */

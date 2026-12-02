@@ -80,7 +80,8 @@ export abstract class BaseSource implements Source {
   stat(): Promise<Entry> {
     return this.later("stat");
   }
-  probe(): Promise<MediaInfo> {
+  probe(ref: EntryRef): Promise<MediaInfo> {
+    void ref;
     return this.later("probe");
   }
   // These two declare their parameters so a real Source can override them with
