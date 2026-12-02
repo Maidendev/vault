@@ -101,7 +101,8 @@ interface Source {
   stat(ref: EntryRef): Promise<Entry>;
   probe(ref: EntryRef): Promise<MediaInfo>;                        // cached
   thumb(ref: EntryRef, size: ThumbSize): Promise<string>;         // URL the UI can load; size is small | medium | large | preview (160, 320, 640, 1,600 px)
-  playable(ref: EntryRef): Promise<PlaybackPlan>;                 // native | proxy | stream | external
+  playable(ref: EntryRef, opts?: Partial<PlayOptions>): Promise<PlaybackPlan>; // native | proxy {progress, ready, error} | stream | external; ask again to follow a proxy
+  sequence(ref: EntryRef): Promise<SequenceInfo | null>;           // the run of numbered frames around an image, or null
   search(q: SearchQuery): Promise<ListPage>;
   planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
   planOrganize(scope: EntryRef, rules: OrganizeRule[]): Promise<OrganizePlan>;

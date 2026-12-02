@@ -39,7 +39,11 @@ notarization and the GitHub secrets, step by step.**
 | `src/main/volumes/` | Drives: `windows.ts` (PowerShell CIM queries), `posix.ts` (`systeminformation`), `parse.ts` (pure, tested), `service.ts` (cache + mount/eject watching). |
 | `src/main/fs/list.ts` | Paged folder listing: junk hidden, folders first, name / kind / size / dates. Read-only. |
 | `src/main/fs/locate.ts` | Which drive holds an absolute path (for File ▸ Open Folder). |
-| `src/main/media/protocol.ts` | The `vault-media://` protocol: files with byte ranges, and cached pictures. Read-only. |
+| `src/main/media/protocol.ts` | The `vault-media://` protocol: files with byte ranges, cached pictures, and proxies (`vault-media://proxy/<40-hex>.mp4`, found by hash id only, never by a path from the page). Read-only. |
+| `src/main/media/playback.ts` | How a file plays. Looks inside it (ffmpeg's own description, `probe.ts`) and says "native" when the window can decode it; otherwise makes a proxy: one ffmpeg job (two at a time, below normal priority) writes an H.264 + AAC MP4 to `proxies/` in the app's data folder, reports progress, and is stopped and its partial file removed when the page stops asking (20 s). Failures aren't retried for 30 s. Cache: 14 days, 8 GB cap, least recently used first. |
+| `src/main/media/probe.ts` | Parses ffmpeg's file description into `{duration, video, audio}` (Zod-checked) and decides native or proxy: only 8-bit 4:2:0 H.264, VP8/9, AV1 with AAC, MP3, Opus, Vorbis or FLAC in MP4, MOV, WebM or MKV play as they are. Tested on real ffmpeg output. |
+| `src/main/media/proxy-args.ts` | The proxy's ffmpeg arguments: at most 1280 px on the long side (even sizes), Rec.709, stereo AAC, HDR (PQ, HLG) tone mapped to SDR, EXR given the sRGB curve, sequences read as `-framerate N/D -start_number S` patterns. Tested. |
+| `src/main/media/sequence.ts` | Finds the other frames of a sequence from one frame (folder names only, via `findSequenceRun` in core) and fingerprints the run. Read-only. |
 | `src/main/media/thumbnails.ts` | Makes and caches pictures: in-process for PNG / JPEG, QuickLook on macOS, otherwise ffmpeg. Four at a time. |
 | `src/main/media/ffmpeg.ts` | The bundled ffmpeg: one frame as a JPEG. Argument arrays only; `posterArgs` is tested. |
 | `src/main/ops/` | What Vault does to files on request, with no Electron imports so it's tested on a real folder: `index.ts` (open, Open with, zip, drop-in copy, undo; every change is planned, confirmed or labelled, journaled first, never overwrites, never deletes), `copy.ts`, `compress.ts` (OS `tar` / `ditto` / `zip`), `openwith.ts` (registry on Windows, NSWorkspace on macOS), `journal.ts` (append-only `journal.jsonl`). |
@@ -48,7 +52,7 @@ notarization and the GitHub secrets, step by step.**
 | `src/main/favorites.ts` | Pinned folders, saved as `favorites.json` in the app's own data folder (never on a media drive). |
 | `electron-builder.yml`, `scripts/stage-ffmpeg.mjs`, `scripts/after-pack.mjs`, `resources/` | Installers: the builder config, the per-architecture Mac ffmpeg download and the hook that puts the right one in each app, and the app icon (a placeholder). |
 | `src/main/smoke.ts` | The self-check behind `npm run smoke:desktop`. Never runs in a packaged app. |
-| `src/preload/index.ts` | Exposes `window.vault` (ten members) through `contextBridge`. Sandboxed; bundled into one file. |
+| `src/preload/index.ts` | Exposes `window.vault` (one method per Source call, plus menu, file and drag helpers) through `contextBridge`. Sandboxed; bundled into one file. |
 | `src/renderer/` | Mounts the UI with `LocalSource` (files, pictures, playable addresses) and `LocalHost` (menu bar, file manager). |
 | `src/shared/bridge.ts` | The type of `window.vault`. |
 
@@ -94,10 +98,22 @@ notarization and the GitHub secrets, step by step.**
   Cloud-synced folders (Dropbox, OneDrive) are ordinary folders and are listed, although
   Windows flags them the same way; `fs/list.ts` tells the two apart with `lstat`.
 - Windows hidden / system attributes aren't read; only a list of known OS junk is hidden.
-- No image-sequence or IMF/DCP detection or catalog yet.
+- Image sequences play from any frame (select it, **Play sequence**) but still list as
+  separate files: collapsing a sequence into one item, and acting on it as one (copy, trash,
+  drag), is a later Phase 1 slice. No IMF/DCP detection or catalog yet.
+- Playback: a proxy is made once per file and cached, so the first play of a ProRes, DNxHR or
+  HEVC file waits for the conversion (progress is shown; about real time or faster on the
+  test machine for 1080p, slower for 4K and up). The proxy is for looking: 1280 px, first
+  audio track only, mixed to stereo, no alpha, pixel aspect ratio not applied, no timecode
+  burn-in. A sequence with a missing frame plays the continuous run that includes the
+  selected frame. Dolby Vision plays its HDR10 base layer, tone mapped. HDR tone mapping
+  needs ffmpeg's `zscale`; without it HDR plays but looks flat.
 - Pictures: no ffprobe, hover-scrub or waveforms yet. A cloud-only placeholder (Dropbox
-  "online only") would be downloaded to draw its picture. HEVC and other codecs play only
-  where Chromium has a decoder; otherwise the preview shows the picture and says so.
+  "online only") would be downloaded to draw its picture or to make its proxy.
+- **VERIFY on a Mac:** the proxy needs `libx264` and `aac` in the Mac ffmpeg builds that
+  `stage-ffmpeg.mjs` downloads, and `zscale` for HDR. The Windows build has all three; the
+  Mac builds haven't been run. If `libx264` is missing, previews fail with "This format
+  couldn't be converted for preview."
 - Electron's `createThumbnailFromPath` is not used on Windows: it failed for every video.
 - `ffmpeg-static` is a GPL build; shipping it needs a licence decision before installers.
 - Update checking has no feed address yet (`UPDATE_FEED_URL` in `src/main/updater.ts`).

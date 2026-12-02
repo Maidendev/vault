@@ -336,3 +336,37 @@ Update this list at the end of every session.
     the icon is a placeholder upscaled from the 192 px mark (needs a 1024 px master); no update
     feed; the licence decision on the GPL ffmpeg still blocks sharing installers outside the
     company; version is still `0.0.0`.
+- 2026-12-01 — **Preview plays every format, and image sequences** (same branch; Phase 2
+  "player" pulled forward for the desktop app). The preview used to say "can't be played yet"
+  for ProRes, DNxHR, MXF and some HEVC.
+  - **Built:** `Source.playable(ref, opts)` now asks the main process, which looks inside the
+    file (ffmpeg's own description; the bundled build has no ffprobe) and either says "native"
+    or makes a cached H.264 + AAC proxy with progress (`media/playback.ts`, `probe.ts`,
+    `proxy-args.ts`). New `Source.sequence(ref)` finds the run of numbered frames around an
+    image (`findSequenceRun` in core, `media/sequence.ts`). Selecting any frame of a DPX, EXR,
+    TIFF, TGA, PNG, JPEG or JPEG 2000 sequence shows the frame with a bar: label, frame count,
+    frame rate (23.976 to 60, exact rationals, 24 to start) and **Play sequence**, which plays
+    the whole run. The panel shows "Preparing preview… 42.0%" while a proxy is made, falls back
+    to a proxy if the window fails on a file, and says plainly when a file can't be read.
+    `vault-media://proxy/<hash>` serves proxies by hash id only. HDR (PQ, HLG) is tone mapped;
+    EXR is given the sRGB curve; RGB sources are converted with the Rec.709 matrix.
+  - **Contracts:** `playbackPlanSchema` proxy gained `progress` and `error` (defaulted, so
+    old payloads parse); `playOptionsSchema`, `sequenceInfoSchema`, IPC channels `playable` and
+    `sequence`. Removed `mayPlayNatively` (the extension no longer decides).
+  - **Checked:** `npm test` (19 files; new: sequence rules, ffmpeg-output parsing on real
+    text, proxy arguments, proxy URLs), typecheck, lint, format. **Run for real** on the
+    bundled ffmpeg 6.1.1: ProRes 422 HQ, DNxHR HQ MXF, HEVC, HEVC 10-bit PQ, H.264 4:2:2
+    10-bit, AIFF, and DPX, TIFF and EXR sequences all converted to playable H.264 (1080p,
+    2 to 3 s clips, 0.2 to 2.1 s each); native H.264 + AAC and WAV skip conversion; an
+    unreadable file fails cleanly. **In the real app** (`npm run smoke:desktop` with
+    `VAULT_SMOKE_PLAYBACK` and `VAULT_SMOKE_SEQUENCE`): ProRes, DNxHR and a 72-frame DPX
+    sequence were selected, converted with progress shown, played in the panel and the clock
+    advanced; no console errors.
+  - **Not checked:** HDR tone mapping on real HDR footage (only on a synthetic PQ clip: it
+    runs, the look is unjudged); real 4K, long or large-frame (4K DPX, EXR) material, so
+    conversion times there are unmeasured; macOS and Linux (VERIFY: the Mac ffmpeg builds need
+    `libx264`, `aac` and `zscale`); a sequence with gaps in the app (the rule is unit-tested).
+  - **Not built:** sequences still list as separate files; collapsing one into a single item and
+    acting on it as one (copy, trash, drag) is a later Phase 1 slice. Proxies are for looking:
+    1280 px, first audio track only, no alpha, pixel aspect ratio not applied. The player has
+    the browser's controls (no frame step, no timecode, no JKL) until the full player.
