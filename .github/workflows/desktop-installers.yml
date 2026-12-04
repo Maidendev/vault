@@ -89,7 +89,9 @@ jobs:
       - name: Signing and notarization settings
         run: |
           if [ "$HAVE_CERT" = "true" ]; then
-            echo "CSC_LINK=$MAC_CERT_P12_BASE64" >> "$GITHUB_ENV"
+            # Values pasted into the GitHub secrets box can carry a stray line break, which
+            # breaks the GITHUB_ENV file. Strip whitespace from the ones that never contain any.
+            echo "CSC_LINK=$(printf '%s' "$MAC_CERT_P12_BASE64" | tr -d '[:space:]')" >> "$GITHUB_ENV"
             echo "CSC_KEY_PASSWORD=$MAC_CERT_PASSWORD" >> "$GITHUB_ENV"
             echo "Signing: ON"
           else
@@ -100,8 +102,8 @@ jobs:
             printf '%s' "$APPLE_API_KEY_P8" > "$key"
             chmod 600 "$key"
             echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
-            echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID" >> "$GITHUB_ENV"
-            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
+            echo "APPLE_API_KEY_ID=$(printf '%s' "$APPLE_API_KEY_ID" | tr -d '[:space:]')" >> "$GITHUB_ENV"
+            echo "APPLE_API_ISSUER=$(printf '%s' "$APPLE_API_ISSUER" | tr -d '[:space:]')" >> "$GITHUB_ENV"
             echo "Notarization: ON"
           else
             echo "Notarization: OFF"
