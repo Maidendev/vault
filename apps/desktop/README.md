@@ -25,8 +25,8 @@ test feed.
 | `npm run dist:mac` | Mac apps for Intel, Apple Silicon and universal (`.dmg` and `.zip`). Built on a Mac, or by the GitHub workflow `.github/workflows/desktop-installers.yml`. |
 | `npm run pack -w @maiden-vault/desktop` | The unpacked app only (`release/win-unpacked`), quickest way to try a packaged build. |
 
-Config is `electron-builder.yml` (appId `com.maidenmedia.vault`). Installers are unsigned until
-certificates exist: **[INSTALLERS.md](INSTALLERS.md) walks through the Apple certificates,
+Config is `electron-builder.yml` (appId `com.maidenmedia.vault`). Mac installers are signed and
+notarized (Windows is not signed yet): **[INSTALLERS.md](INSTALLERS.md) walks through the Apple certificates,
 notarization and the GitHub secrets, step by step.**
 
 ## Layout

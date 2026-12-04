@@ -51,9 +51,11 @@ A manual workflow run builds files but never publishes.
 
 - **Windows:** builds and the packaged app starts. **Not signed**, so Windows SmartScreen
   shows "unknown publisher" until it is (see the end).
-- **Mac:** configured and built by the workflow, **unsigned** until the secrets below exist.
-  An unsigned Mac app opens only after right-click → Open (and on newer macOS, System
-  Settings → Privacy & Security → Open Anyway). Fine for our own testing, not for customers.
+- **Mac:** built, **signed and notarized** by the workflow (Developer ID Application
+  certificate, team K4CS2B8K3U, which is a personal team, so macOS shows "Sean Hart" as the
+  developer; the certificate expires 2/1/2027). Checked on GitHub's Mac machines on 2026-12-04:
+  Intel, Apple Silicon and universal all notarized. Still to check on a real Mac:
+  `spctl -a -vvv -t exec` and `xcrun stapler validate` on a browser-downloaded copy (VERIFY).
 - **App icon:** the vault icon, from a 2048 × 2048 master with transparent corners. Two
   1024 × 1024 PNGs are kept in `apps/desktop/resources/`: `icon.png` (the tile fills the
   canvas; used for Windows) and `icon-mac.png` (the same art at 824 px centred, the margin

@@ -1,7 +1,7 @@
 {
   "name": "@maiden-vault/desktop",
   "productName": "Maiden Vault",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Maiden Vault desktop app.",
   "author": "Maiden Media Solutions Inc.",

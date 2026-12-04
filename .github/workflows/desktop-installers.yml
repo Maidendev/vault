@@ -177,4 +177,4 @@ jobs:
             --verify-tag \
             --title "Maiden Vault ${GITHUB_REF_NAME#v}" \
             --generate-notes \
-            --notes "Windows: the installer isn't signed yet, so SmartScreen may say 'unknown publisher' (More info, then Run anyway). Mac: the apps aren't signed yet; open with right-click, then Open. An installed Windows copy updates itself from Help > Check for Updates."
+            --notes "Windows: the installer isn't signed yet, so SmartScreen may say 'unknown publisher' (More info, then Run anyway). Mac: the apps are signed and notarized by Apple; open the .dmg and drag Maiden Vault to Applications (Intel Macs: the mac-x64 file; Apple Silicon: mac-arm64; universal works on both). An installed Windows copy updates itself from Help > Check for Updates."

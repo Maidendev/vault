@@ -474,3 +474,18 @@ Update this list at the end of every session.
     copy to another folder, or a converted file); drag a box to select; renaming with metadata
     tokens (`{project}`, `{reel}`…: they are in the engine, but Vault has no metadata to fill
     them from yet); Copy Path for several items. Mac and Linux untested.
+- 2026-12-04 — **Mac apps signed and notarized; release 0.1.4** (same branch). Added the five
+  repository secrets (`MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `APPLE_API_KEY_P8`,
+  `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`) and ran the workflow.
+  - **Found by the first runs, fixed:** a secret with a stray line break broke the `GITHUB_ENV`
+    file ("Invalid format"); the workflow now strips whitespace from the certificate, Key ID and
+    Issuer ID. A `.p8` pasted into the browser box failed notarization (`invalidPEMDocument`);
+    uploading it from the file with `gh secret set` fixed it.
+  - **Checked (GitHub's Mac machines, manual run 47431650063):** all three apps signed with
+    Developer ID Application (team K4CS2B8K3U) and notarized; Intel app and ffmpeg x86_64,
+    Apple Silicon arm64, universal both; the universal app starts. Windows and 24 test files pass.
+  - **Not checked:** `spctl` and `stapler validate` on a browser-downloaded copy on a real Mac
+    (VERIFY); Mac in-place update (`IN_PLACE` in `updater.ts` is still off for macOS, VERIFY).
+  - **Open:** the certificate is under a personal team ("Sean Hart"), not Maiden Media
+    Solutions Inc.; it expires 2/1/2027. Windows is still unsigned. The `.p12` password was
+    typed into a chat: export again with a new one. Release published as `v0.1.4`.
