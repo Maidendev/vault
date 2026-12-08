@@ -92,13 +92,14 @@ if (!app.requestSingleInstanceLock()) {
       platform: process.platform,
       volumes,
       journal: new Journal(path.join(app.getPath("userData"), "journal.jsonl")),
-      confirm: async ({ message, detail, accept }) => {
+      confirm: async ({ message, detail, accept, danger }) => {
         const options = {
-          type: "question" as const,
+          type: (danger ? "warning" : "question") as "warning" | "question",
           message,
           detail,
           buttons: [accept, "Cancel"],
-          defaultId: 0,
+          // Deleting defaults to Cancel, so a stray Enter never confirms it.
+          defaultId: danger ? 1 : 0,
           cancelId: 1,
           noLink: true,
         };
@@ -126,6 +127,11 @@ if (!app.requestSingleInstanceLock()) {
       notify: (notice) => {
         const win = mainWindow;
         if (win && !win.isDestroyed()) win.webContents.send(IPC_CHANNELS.notice, notice);
+      },
+      progress: (progress) => {
+        const win = mainWindow;
+        if (win && !win.isDestroyed())
+          win.webContents.send(IPC_CHANNELS.transferProgress, progress);
       },
     });
 

@@ -489,3 +489,39 @@ Update this list at the end of every session.
   - **Open:** the certificate is under a personal team ("Sean Hart"), not Maiden Media
     Solutions Inc.; it expires 2/1/2027. Windows is still unsigned. The `.p12` password was
     typed into a chat: export again with a new one. Release published as `v0.1.4`.
+- 2026-12-07 — **Copy, move and delete between drives, with progress; release 0.1.5** (same branch).
+  - **Delete.** Delete key, right-click ▸ Delete, File ▸ Delete. A dialog lists what will go
+    (Cancel is the default button), then the items are moved to the Recycle Bin / Trash. Vault
+    still never erases a file itself (project rule); the Recycle Bin is the undo. Items inside
+    a selected folder go with it; an item that is still in place afterwards is reported as
+    refused, not as deleted.
+  - **Copy / Cut / Paste.** Ctrl+C, Ctrl+X, Ctrl+V (Cmd on a Mac), right-click, and File menu;
+    Paste goes into the open folder, or into a folder from its right-click menu. Cut and Copy
+    only remember the choice. The footer shows what is waiting; a finished move empties it.
+  - **Between drives.** Copy: every file under a free name (never replaces), size checked.
+    Move on one drive: a rename, instant. Move to another drive: copy, check every file, and
+    only then move the original to the Recycle Bin; if that fails both are kept and the copy is
+    journaled as a copy. Checks free space first. Dialog before anything starts.
+  - **Progress card** (like Explorer's): percent, bar, speed, current file, time remaining,
+    items remaining with size; Pause, Resume, Cancel. Speed and time left come from the last
+    6 s (`core/transfer.ts`, tested), updated four times a second over the new
+    `vault:transferProgress` channel. Cancel moves the part-copy of the file in flight to the
+    trash and keeps every finished item. One job at a time.
+  - **Undo / journal.** Copy and same-drive move are undone as before. A delete or a move
+    between drives can't be put back by Vault: File ▸ Undo says the originals are in the
+    Recycle Bin and moves on to the change before it (the entry is marked handled).
+  - **Checked:** typecheck, lint, 26 test files pass (`apps/desktop/tests/transfer.test.ts` and
+    `packages/core/tests/transfer.test.ts` new: copy to another drive, never overwrites, undo,
+    cross-drive move trashes the original, same-drive move and its undo, original that can't be
+    trashed, pause then resume, pause then cancel leaves no part-file, one job at a time,
+    refusals, delete with nested and missing items, declined dialogs, a drive with no trash).
+    The self-check on the real window shows Cut, Copy and Delete in the file, folder and
+    multi-select menus and the File menu, zero console errors.
+  - **Not checked:** the native confirm dialogs and the progress card on a real transfer in the
+    window (the self-check can't click a native dialog); a real multi-hundred-GB copy such as
+    E: to H:; what `shell.trashItem` does on a network drive without a Recycle Bin, or for an
+    item larger than the drive's Recycle Bin limit on Windows (VERIFY: Vault checks the item is
+    gone afterwards, but a silent permanent delete by Windows would not be caught); Mac, Linux.
+  - **Not built:** dragging items from one folder onto another inside the app (use Cut and
+    Paste); a permanent "delete for good" (against the project rule, so not added without a
+    decision); several transfers at once; resuming a cancelled copy.

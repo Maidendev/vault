@@ -26,6 +26,8 @@ import {
   type MenuCommand,
   type MenuState as MenuBarState,
   type Notice,
+  type TransferMode,
+  type TransferProgress,
   type OpenWithApp,
   type PanelId,
   type SelectModifiers,
@@ -64,6 +66,7 @@ import { TREE_QUERY } from "./shell/FolderTree";
 import { PreviewPanel } from "./shell/PreviewPanel";
 import { Sidebar } from "./shell/Sidebar";
 import { TopBar } from "./shell/TopBar";
+import { TransferPanel } from "./shell/TransferPanel";
 import type { PanelSpec } from "./shell/Workspace";
 import { parseBool, usePersisted } from "./storage";
 import { useDebounced } from "./useDebounced";
@@ -186,6 +189,10 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   const [renaming, setRenaming] = useState<Entry[] | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [notice, setNotice] = useState<{ text: string; tone: Notice["tone"] } | null>(null);
+  // What Cut or Copy remembered (nothing changes until Paste), and the copy, move or
+  // delete that is running now.
+  const [clipboard, setClipboard] = useState<{ mode: TransferMode; refs: EntryRef[] } | null>(null);
+  const [transfer, setTransfer] = useState<TransferProgress | null>(null);
 
   // Remembered between sessions on this computer.
   const [layout, setLayout] = usePersisted("vault.layout.v1", parseLayout, defaultLayout);
@@ -413,6 +420,45 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     if (host) attempt(() => host.compress(refs), "The zip couldn't be made.");
   };
 
+  // Cut, Copy, Paste and Delete. Cut and Copy only remember the choice; the main process
+  // lists what will happen and asks before Paste or Delete changes anything.
+  const remember = (mode: TransferMode, targets: Entry[]) => {
+    if (!host || targets.length === 0) return;
+    setClipboard({ mode, refs: targets.map((t) => t.ref) });
+    setNotice({
+      text: `${plural(targets.length, "item", "items")} ${mode === "move" ? "cut" : "copied"}. Open a folder, then Paste.`,
+      tone: "done",
+    });
+  };
+  const paste = (into: EntryRef | null) => {
+    if (!host || !clipboard || !into) return;
+    const { mode, refs } = clipboard;
+    attempt(
+      () => host.transfer(refs, into, mode),
+      mode === "move" ? "The move failed." : "The copy failed.",
+    );
+  };
+  const deleteEntries = (targets: Entry[]) => {
+    if (!host || targets.length === 0) return;
+    attempt(() => host.deleteItems(targets.map((t) => t.ref)), "Couldn't delete those items.");
+  };
+  /** Cut, Copy, Paste (into a folder) and Delete, for the right-click menus. */
+  const editItems = (targets: Entry[], pasteInto: Entry | null): MenuItem[] => {
+    if (!host) return [];
+    const items: MenuItem[] = [
+      { label: "Cut", onSelect: () => remember("move", targets) },
+      { label: "Copy", onSelect: () => remember("copy", targets) },
+    ];
+    if (pasteInto && clipboard) {
+      items.push({
+        label: `Paste into “${pasteInto.name}”`,
+        onSelect: () => paste(pasteInto.ref),
+      });
+    }
+    items.push({ label: "Delete", onSelect: () => deleteEntries(targets) });
+    return items;
+  };
+
   const menuLine: MenuItem = { label: "", separator: true };
   /** Menu groups with a line between each, leaving out empty ones. */
   const joinGroups = (groups: MenuItem[][]): MenuItem[] =>
@@ -451,7 +497,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
             },
           ]
         : [];
-    return joinGroups([opening, renaming, making]);
+    return joinGroups([opening, editItems(targets, null), renaming, making]);
   };
 
   /**
@@ -523,7 +569,14 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         ]
       : [];
     const renaming: MenuItem[] = [{ label: "Rename…", onSelect: () => startRename([entry]) }];
-    return joinGroups([opening, renaming, making, pinning, finding]);
+    return joinGroups([
+      opening,
+      editItems([entry], isFolder ? entry : null),
+      renaming,
+      making,
+      pinning,
+      finding,
+    ]);
   };
 
   // Right-click on an item in the Files area. On part of a selection it acts on the whole
@@ -575,6 +628,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
                 onSelect: () => saveFavorites(addFavorite(allFavorites, { ref, name })),
               },
         ],
+        host && clipboard ? [{ label: `Paste into “${name}”`, onSelect: () => paste(ref) }] : [],
         host ? [{ label: host.revealLabel, onSelect: () => reveal(ref) }] : [],
       ]),
     });
@@ -667,6 +721,18 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
         if (first && sameFolder) compress(selectedEntries.map((e) => e.ref));
         return;
       }
+      case "file.cut":
+        remember("move", selectedEntries);
+        return;
+      case "file.copy":
+        remember("copy", selectedEntries);
+        return;
+      case "file.paste":
+        paste(dir);
+        return;
+      case "file.delete":
+        deleteEntries(selectedEntries);
+        return;
       case "file.pin.toggle":
         if (pinTarget) togglePin(pinTarget);
         return;
@@ -705,6 +771,71 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Delete, and Ctrl+X / Ctrl+C / Ctrl+V (Cmd on a Mac) on the selected files. Left alone
+  // while typing, while text is selected (so copying text still works) and while a dialog
+  // or menu is open.
+  const onFileKey = useRef<(event: KeyboardEvent) => void>(() => {});
+  onFileKey.current = (event) => {
+    if (!host || renaming || menu) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+    ) {
+      return;
+    }
+    if (event.key === "Delete" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (selectedEntries.length > 0) {
+        event.preventDefault();
+        deleteEntries(selectedEntries);
+      }
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "v") {
+      if (clipboard && dir) {
+        event.preventDefault();
+        paste(dir);
+      }
+      return;
+    }
+    if ((key === "c" || key === "x") && selectedEntries.length > 0) {
+      if ((window.getSelection()?.toString() ?? "") !== "") return;
+      event.preventDefault();
+      remember(key === "x" ? "move" : "copy", selectedEntries);
+    }
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onFileKey.current(event);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // How the running copy, move or delete is going. A finished move empties the clipboard
+  // (the items are no longer where they were); a finished job closes its card after a while,
+  // one that went wrong stays until it is closed.
+  useEffect(
+    () =>
+      host?.onTransferProgress((p) => {
+        if (p.phase === "cancelled" && p.message === "") {
+          setTransfer(null); // the person said no in the dialog
+          return;
+        }
+        setTransfer(p);
+        if (p.kind === "move" && p.phase === "done") {
+          setClipboard((c) => (c?.mode === "move" ? null : c));
+        }
+      }),
+    [host],
+  );
+  const transferPhase = transfer?.phase;
+  useEffect(() => {
+    if (transferPhase !== "done" && transferPhase !== "cancelled") return;
+    const timer = window.setTimeout(() => setTransfer(null), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [transferPhase, transfer?.id]);
+
   // Progress and results of zips and copies; folders are read again when something changed.
   useEffect(
     () =>
@@ -723,6 +854,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     canUp: location !== null && location.path !== "",
     hasFolder: dir !== null,
     hasSelection: selectedEntries.length > 0,
+    canPaste: clipboard !== null && dir !== null,
     selectionIsFolder: selected?.kind === "folder",
     pinned: pinTarget !== null && isFavorite(allFavorites, pinTarget.ref),
     canPin: pinTarget !== null,
@@ -994,6 +1126,9 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
                 {selectedEntries.length > 0
                   ? `${selectedEntries.length.toLocaleString("en-US")} of ${plural(searching ? entries.length : total, "item", "items")} selected`
                   : plural(searching ? entries.length : total, "item", "items")}
+                {clipboard
+                  ? ` · ${plural(clipboard.refs.length, "item", "items")} ${clipboard.mode === "move" ? "cut" : "copied"}, ready to paste`
+                  : ""}
               </span>
               {notice && (
                 <span
@@ -1013,6 +1148,13 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
                 <span className="ml-auto">Loading more…</span>
               )}
             </div>
+          )}
+          {host && transfer && (
+            <TransferPanel
+              progress={transfer}
+              onControl={(action) => host.controlTransfer(transfer.id, action)}
+              onDismiss={() => setTransfer(null)}
+            />
           )}
           {dropActive && (
             <div

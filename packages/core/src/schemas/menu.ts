@@ -26,6 +26,10 @@ export const SIMPLE_MENU_COMMANDS = [
   "file.reveal",
   "file.copyPath",
   "file.compress",
+  "file.cut",
+  "file.copy",
+  "file.paste",
+  "file.delete",
 ] as const;
 export type SimpleMenuCommand = (typeof SIMPLE_MENU_COMMANDS)[number];
 
@@ -47,6 +51,8 @@ export const menuStateSchema = z.object({
   hasFolder: z.boolean(),
   hasSelection: z.boolean(),
   selectionIsFolder: z.boolean(),
+  /** Items have been cut or copied and a folder is open to put them in. */
+  canPaste: z.boolean(),
   /** Whether the folder File ▸ Pin acts on is already a favorite. */
   pinned: z.boolean(),
   /** There is a folder File ▸ Pin can act on. */
@@ -67,6 +73,7 @@ export const DEFAULT_MENU_STATE: MenuState = {
   hasFolder: false,
   hasSelection: false,
   selectionIsFolder: false,
+  canPaste: false,
   pinned: false,
   canPin: false,
   mode: "grid",

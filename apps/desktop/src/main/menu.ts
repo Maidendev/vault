@@ -115,6 +115,17 @@ export function installMenu(deps: MenuDeps): MenuController {
           enabled: s.hasSelection,
           click: run("file.compress"),
         },
+        separator,
+        // Cut, Copy and Paste work on files here, not on text: the page handles the keys.
+        { label: "Cut", enabled: s.hasSelection, click: run("file.cut") },
+        { label: "Copy", enabled: s.hasSelection, click: run("file.copy") },
+        { label: "Paste into This Folder", enabled: s.canPaste, click: run("file.paste") },
+        {
+          label: "Delete (Move to " + (MAC ? "Trash" : "Recycle Bin") + ")",
+          enabled: s.hasSelection,
+          click: run("file.delete"),
+        },
+        separator,
         {
           label: "Undo Last File Change",
           accelerator: "CommandOrControl+Alt+Z",

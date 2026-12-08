@@ -16,6 +16,11 @@ import {
   compressResponseSchema,
   copyInRequestSchema,
   copyInResponseSchema,
+  transferControlSchema,
+  transferRequestSchema,
+  transferResponseSchema,
+  trashItemsRequestSchema,
+  trashItemsResponseSchema,
   openWithListResponseSchema,
   openWithRequestSchema,
   startDragRequestSchema,
@@ -288,6 +293,23 @@ export function registerIpc({
   handle(IPC_CHANNELS.copyIn, copyInRequestSchema, copyInResponseSchema, ({ dest, paths }) =>
     ops.copyIn(dest, paths),
   );
+
+  // Copy, move (cut and paste) and delete. Each asks the person in a dialog before anything
+  // changes; progress comes back on its own channel while it runs.
+  handle(
+    IPC_CHANNELS.transfer,
+    transferRequestSchema,
+    transferResponseSchema,
+    ({ refs, dest, mode }) => ops.transfer(refs, dest, mode),
+  );
+  handle(IPC_CHANNELS.trashItems, trashItemsRequestSchema, trashItemsResponseSchema, ({ refs }) =>
+    ops.trashItems(refs),
+  );
+  ipcMain.on(IPC_CHANNELS.transferControl, (event, raw: unknown) => {
+    if (!trusted(event)) return;
+    const parsed = transferControlSchema.safeParse(raw);
+    if (parsed.success) ops.controlTransfer(parsed.data.id, parsed.data.action);
+  });
 
   // Dragging files out to other apps (Explorer, Finder, Maiden, Premiere…): a real
   // operating-system drag of the real files. No reply; a bad request is ignored.

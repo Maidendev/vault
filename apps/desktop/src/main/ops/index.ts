@@ -22,6 +22,8 @@ import {
   type RenamePlan,
   type RenamePlanRow,
   type RenameRule,
+  type TransferMode,
+  type TransferProgress,
   type Volume,
 } from "@maiden-vault/core";
 import { randomUUID } from "node:crypto";
@@ -32,6 +34,7 @@ import { locateAbsolutePath } from "../fs/locate";
 import { archiveCommand, runArchive, type ArchiveCommand } from "./compress";
 import { planCopy, runCopy, type CopiedItem } from "./copy";
 import type { Journal } from "./journal";
+import { createTransferOps } from "./transfer";
 import {
   isInterpreter,
   launch,
@@ -57,7 +60,17 @@ export interface FileOpsDeps {
   volumes: { list(): Promise<Volume[]>; find(id: string): Volume | null };
   journal: Journal;
   /** Ask the person; true means go ahead. */
-  confirm(question: { message: string; detail: string; accept: string }): Promise<boolean>;
+  confirm(question: {
+    message: string;
+    detail: string;
+    accept: string;
+    /** Makes Cancel the default button (for deleting). */
+    danger?: boolean;
+  }): Promise<boolean>;
+  /** How a copy, move or delete is going; about four times a second. */
+  progress?: (progress: TransferProgress) => void;
+  /** Replaceable in tests, which only have one disk. */
+  sameDrive?: (folderA: string, folderB: string) => Promise<boolean>;
   /** Move to the OS trash. */
   trash(absPath: string): Promise<void>;
   /** The default app. Resolves to "" on success or an error message. */
@@ -81,6 +94,18 @@ export interface FileOps {
     dest: EntryRef,
     paths: string[],
   ): Promise<{ status: "copied" | "cancelled"; count: number }>;
+  /**
+   * Copy or move items into a folder, from any drive to any drive. Asks the person first,
+   * reports progress, and can be paused or cancelled through `controlTransfer`.
+   */
+  transfer(
+    refs: EntryRef[],
+    dest: EntryRef,
+    mode: TransferMode,
+  ): Promise<{ status: "done" | "cancelled"; count: number }>;
+  /** Delete: moves the items to the Recycle Bin / Trash, after the person confirms. */
+  trashItems(refs: EntryRef[]): Promise<{ status: "trashed" | "cancelled"; count: number }>;
+  controlTransfer(id: string, action: "pause" | "resume" | "cancel"): void;
   /** What a batch rename would do. Reads folder names; changes nothing. */
   planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
   /** Carries out the rows of a plan the person has seen. All rows are checked before the first change. */
@@ -179,8 +204,38 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
   const fingerprintOf = (stats: { size: number; mtimeMs: number; isDirectory(): boolean }) =>
     stats.isDirectory() ? "dir" : `${stats.size}:${Math.round(stats.mtimeMs)}`;
 
-  /** Put renamed items back under their old names, for the ones that haven't changed since. */
+  const transfers = createTransferOps({
+    platform: deps.platform,
+    journal: deps.journal,
+    confirm: (q) => deps.confirm(q),
+    trash: (absPath) => deps.trash(absPath),
+    progress: (p) => deps.progress?.(p),
+    notice: (n) => deps.notify(n),
+    place,
+    resolve,
+    entry,
+    refFor,
+    fingerprintOf,
+    sameDrive: deps.sameDrive,
+  });
+
+  /**
+   * A change Vault can't take back by itself (items in the Recycle Bin, a move between
+   * drives). Said plainly, and marked as handled so the next Undo reaches the change before it.
+   */
+  async function explainNoUndo(last: JournalEntry, text: string) {
+    await deps.journal.append({
+      ...last,
+      at: new Date().toISOString(),
+      undoneAt: new Date().toISOString(),
+    });
+    deps.notify({ text, tone: "done", refresh: false });
+    return { status: "nothing" as const, count: 0 };
+  }
+
+  /** Put renamed or moved items back where they were, for the ones that haven't changed since. */
   async function undoRename(last: JournalEntry) {
+    const noun = last.action === "move" ? "move" : "rename";
     const backs: { fromAbs: string; toAbs: string; from: string; to: string }[] = [];
     let changed = 0;
     for (const op of last.ops) {
@@ -212,10 +267,10 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
     }
 
     const approved = await deps.confirm({
-      message: "Undo the last rename?",
+      message: `Undo the last ${noun}?`,
       detail: [
         backs.length > 0
-          ? `These will get their old names back:\n${backs
+          ? `${noun === "move" ? "These will go back where they were" : "These will get their old names back"}:\n${backs
               .slice(0, 8)
               .map((b) => `• ${b.from} → ${b.to}`)
               .join("\n")}${backs.length > 8 ? `\n…and ${backs.length - 8} more` : ""}`
@@ -226,7 +281,7 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
       ]
         .filter(Boolean)
         .join("\n\n"),
-      accept: "Undo rename",
+      accept: `Undo ${noun}`,
     });
     if (!approved) return { status: "cancelled" as const, count: 0 };
 
@@ -246,7 +301,9 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
     }
     deps.notify({
       text:
-        `Restored ${plural(restored, "name", "names")}` +
+        (noun === "move"
+          ? `Put ${plural(restored, "item", "items")} back`
+          : `Restored ${plural(restored, "name", "names")}`) +
         (changed > 0 ? `; ${changed} left alone` : ""),
       tone: changed > 0 ? "error" : "done",
       refresh: true,
@@ -506,6 +563,10 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
       return { status: "copied", count: made.length };
     },
 
+    transfer: (refs, dest, mode) => transfers.transfer(refs, dest, mode),
+    trashItems: (refs) => transfers.trashItems(refs),
+    controlTransfer: (id, action) => transfers.control(id, action),
+
     async planRename(refs, rule) {
       // Clashes are checked against the names in each item's own folder, so items
       // are planned folder by folder (a search can bring items from several).
@@ -651,6 +712,22 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
         return { status: "nothing", count: 0 };
       }
       if (last.action === "rename") return undoRename(last);
+      if (last.action === "trash") {
+        return explainNoUndo(
+          last,
+          `The last change moved ${plural(last.ops.length, "item", "items")} to the ${trashName}. Vault can't put them back itself: open the ${trashName} and restore them. Undo again to go back one more change.`,
+        );
+      }
+      if (last.action === "move") {
+        // On one drive a move is a rename, and goes back the same way.
+        if (last.ops.every((op) => op.from && op.to && op.from.volumeId === op.to.volumeId)) {
+          return undoRename(last);
+        }
+        return explainNoUndo(
+          last,
+          `The last change moved items to another drive. The originals are in the ${trashName}: restore them there, and move the copies to the ${trashName} if you no longer want them. Undo again to go back one more change.`,
+        );
+      }
 
       // What can still be moved to the trash, and what has changed since.
       const targets: { abs: string; name: string }[] = [];

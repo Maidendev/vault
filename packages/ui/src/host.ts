@@ -1,4 +1,13 @@
-import type { EntryRef, MenuCommand, MenuState, Notice, OpenWithApp } from "@maiden-vault/core";
+import type {
+  EntryRef,
+  MenuCommand,
+  MenuState,
+  Notice,
+  OpenWithApp,
+  TransferControl,
+  TransferMode,
+  TransferProgress,
+} from "@maiden-vault/core";
 
 /**
  * What a desktop shell gives the UI besides files: the menu bar and the
@@ -23,6 +32,17 @@ export interface VaultHost {
   compress(refs: EntryRef[]): Promise<void>;
   /** Copy files dropped from outside into a folder; the person confirms first. */
   dropFiles(dest: EntryRef, files: File[]): Promise<void>;
+  /**
+   * Copy or move items into a folder, from any drive to any drive. The person confirms in
+   * a dialog first; progress arrives through `onTransferProgress`. Resolves when it ends.
+   */
+  transfer(refs: EntryRef[], dest: EntryRef, mode: TransferMode): Promise<void>;
+  /** Delete: the items go to the Recycle Bin / Trash after the person confirms. */
+  deleteItems(refs: EntryRef[]): Promise<void>;
+  /** Pause, resume or cancel the running copy, move or delete. */
+  controlTransfer(id: string, action: TransferControl["action"]): void;
+  /** How the running copy, move or delete is going. Returns the unsubscribe. */
+  onTransferProgress(cb: (progress: TransferProgress) => void): () => void;
   /** Start dragging items out to other apps (Explorer, Finder, Maiden, Premiere…). */
   startDrag(refs: EntryRef[]): void;
   /** Progress and results of zips and copies. Returns the unsubscribe. */

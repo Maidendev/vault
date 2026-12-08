@@ -61,6 +61,14 @@ export const IPC_CHANNELS = {
   planRename: "vault:planRename",
   /** Carry out a rename plan the person has seen and approved. */
   applyRename: "vault:applyRename",
+  /** Copy or move items (any drive to any drive), after the person confirms. */
+  transfer: "vault:transfer",
+  /** Move items to the Recycle Bin / Trash, after the person confirms. */
+  trashItems: "vault:trashItems",
+  /** Main → renderer: how a copy, move or delete is going. Payload is a TransferProgress. */
+  transferProgress: "vault:transferProgress",
+  /** Renderer → main, no reply: pause, resume or cancel the running transfer. */
+  transferControl: "vault:transferControl",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -149,6 +157,69 @@ export const copyInResponseSchema = z.object({
 export const startDragRequestSchema = z.object({
   refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
 });
+
+// Copy, move and delete. Items are named by EntryRef, never by path. Nothing happens
+// until the main process has asked the person (a native dialog listing what will change).
+export const TRANSFER_MODES = ["copy", "move"] as const;
+export type TransferMode = (typeof TRANSFER_MODES)[number];
+
+export const transferRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+  /** The folder the items go into. */
+  dest: entryRefSchema,
+  mode: z.enum(TRANSFER_MODES),
+});
+export type TransferRequest = z.infer<typeof transferRequestSchema>;
+export const transferResponseSchema = z.object({
+  status: z.enum(["done", "cancelled"]),
+  /** Items that were completely copied or moved. */
+  count: z.number().int().min(0),
+});
+
+export const trashItemsRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),
+});
+export const trashItemsResponseSchema = z.object({
+  status: z.enum(["trashed", "cancelled"]),
+  count: z.number().int().min(0),
+});
+
+export const TRANSFER_KINDS = ["copy", "move", "trash"] as const;
+export const TRANSFER_PHASES = [
+  "preparing",
+  "running",
+  "paused",
+  "done",
+  "cancelled",
+  "error",
+] as const;
+export const transferProgressSchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(TRANSFER_KINDS),
+  phase: z.enum(TRANSFER_PHASES),
+  /** Where from and where to, as people would say it (a drive or folder name). */
+  from: z.string().max(300),
+  to: z.string().max(300),
+  /** The file being worked on now. */
+  current: z.string().max(500),
+  /** Files, counted the way Explorer counts them. */
+  itemsDone: z.number().int().min(0),
+  itemsTotal: z.number().int().min(0),
+  bytesDone: z.number().min(0),
+  bytesTotal: z.number().min(0),
+  bytesPerSecond: z.number().min(0),
+  /** Null when it can't be told yet. */
+  secondsLeft: z.number().min(0).nullable(),
+  /** The result in words, once the phase is done, cancelled or error. */
+  message: z.string().max(500),
+});
+export type TransferProgress = z.infer<typeof transferProgressSchema>;
+
+export const transferControlSchema = z.object({
+  id: z.string().min(1).max(64),
+  action: z.enum(["pause", "resume", "cancel"]),
+});
+export type TransferControl = z.infer<typeof transferControlSchema>;
 
 export const noticeSchema = z.object({
   text: z.string().max(500),

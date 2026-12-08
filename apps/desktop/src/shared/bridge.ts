@@ -17,6 +17,9 @@ import type {
   RenameRule,
   SearchQuery,
   SequenceInfo,
+  TransferControl,
+  TransferMode,
+  TransferProgress,
   Volume,
 } from "@maiden-vault/core";
 
@@ -69,6 +72,20 @@ export interface VaultBridge {
     dest: EntryRef,
     paths: string[],
   ): Promise<IpcResult<{ status: "copied" | "cancelled"; count: number }>>;
+  /** Copy or move items into a folder, on any drive. The person confirms first; resolves when it ends. */
+  transfer(
+    refs: EntryRef[],
+    dest: EntryRef,
+    mode: TransferMode,
+  ): Promise<IpcResult<{ status: "done" | "cancelled"; count: number }>>;
+  /** Delete: move items to the Recycle Bin / Trash, after the person confirms. */
+  trashItems(
+    refs: EntryRef[],
+  ): Promise<IpcResult<{ status: "trashed" | "cancelled"; count: number }>>;
+  /** Pause, resume or cancel the running copy, move or delete. */
+  controlTransfer(control: TransferControl): void;
+  /** How the running copy, move or delete is going. Returns the unsubscribe. */
+  onTransferProgress(cb: (progress: TransferProgress) => void): () => void;
   /** Begin dragging these items out to other apps. Call from a dragstart. */
   startDrag(refs: EntryRef[]): void;
   /** Progress and results of zips and copies. Returns the unsubscribe. */

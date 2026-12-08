@@ -4,6 +4,8 @@ import {
   type IpcResult,
   type MenuState,
   type OpenWithApp,
+  type TransferControl,
+  type TransferMode,
 } from "@maiden-vault/core";
 import type { VaultHost } from "@maiden-vault/ui";
 import type { VaultBridge } from "../shared/bridge";
@@ -66,6 +68,22 @@ export class LocalHost implements VaultHost {
     const result = await this.bridge.copyIn(dest, paths);
     if (!result.ok) throw new SourceError(result.error.code, result.error.message);
   }
+
+  async transfer(refs: EntryRef[], dest: EntryRef, mode: TransferMode): Promise<void> {
+    const result = await this.bridge.transfer(refs, dest, mode);
+    if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+  }
+
+  async deleteItems(refs: EntryRef[]): Promise<void> {
+    const result = await this.bridge.trashItems(refs);
+    if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+  }
+
+  controlTransfer(id: string, action: TransferControl["action"]): void {
+    this.bridge.controlTransfer({ id, action });
+  }
+
+  onTransferProgress: VaultHost["onTransferProgress"] = (cb) => this.bridge.onTransferProgress(cb);
 
   startDrag(refs: EntryRef[]): void {
     this.bridge.startDrag(refs);

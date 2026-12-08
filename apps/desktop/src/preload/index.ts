@@ -10,6 +10,12 @@ import {
   compressResponseSchema,
   copyInRequestSchema,
   copyInResponseSchema,
+  transferControlSchema,
+  transferProgressSchema,
+  transferRequestSchema,
+  transferResponseSchema,
+  trashItemsRequestSchema,
+  trashItemsResponseSchema,
   noticeSchema,
   openWithListResponseSchema,
   openWithRequestSchema,
@@ -49,6 +55,8 @@ const entryActionResult = ipcResultSchema(entryActionResponseSchema);
 const openWithListResult = ipcResultSchema(openWithListResponseSchema);
 const compressResult = ipcResultSchema(compressResponseSchema);
 const copyInResult = ipcResultSchema(copyInResponseSchema);
+const transferResult = ipcResultSchema(transferResponseSchema);
+const trashItemsResult = ipcResultSchema(trashItemsResponseSchema);
 const playableResult = ipcResultSchema(playableResponseSchema);
 const sequenceResult = ipcResultSchema(sequenceResponseSchema);
 const probeResult = ipcResultSchema(probeResponseSchema);
@@ -216,6 +224,37 @@ const bridge: VaultBridge = {
     const checked = copyInRequestSchema.safeParse({ dest, paths });
     if (!checked.success) return refused;
     return parsed(copyInResult, await ipcRenderer.invoke(IPC_CHANNELS.copyIn, checked.data));
+  },
+
+  transfer: async (refs, dest, mode) => {
+    const checked = transferRequestSchema.safeParse({ refs, dest, mode });
+    if (!checked.success) return refused;
+    return parsed(transferResult, await ipcRenderer.invoke(IPC_CHANNELS.transfer, checked.data));
+  },
+
+  trashItems: async (refs) => {
+    const checked = trashItemsRequestSchema.safeParse({ refs });
+    if (!checked.success) return refused;
+    return parsed(
+      trashItemsResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.trashItems, checked.data),
+    );
+  },
+
+  controlTransfer: (control) => {
+    const checked = transferControlSchema.safeParse(control);
+    if (checked.success) ipcRenderer.send(IPC_CHANNELS.transferControl, checked.data);
+  },
+
+  onTransferProgress: (cb) => {
+    const listener = (_event: unknown, raw: unknown) => {
+      const progress = transferProgressSchema.safeParse(raw);
+      if (progress.success) cb(progress.data);
+    };
+    ipcRenderer.on(IPC_CHANNELS.transferProgress, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.transferProgress, listener);
+    };
   },
 
   startDrag: (refs) => {

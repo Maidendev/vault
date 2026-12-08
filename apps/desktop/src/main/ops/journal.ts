@@ -48,7 +48,7 @@ export class Journal {
     return [...latest.values()];
   }
 
-  /** The newest finished copy, zip or rename that hasn't been undone. */
+  /** The newest finished copy, zip, rename, move or delete that hasn't been undone or acknowledged. */
   async lastUndoable(): Promise<JournalEntry | null> {
     const all = await this.entries();
     for (let i = all.length - 1; i >= 0; i -= 1) {
@@ -57,7 +57,11 @@ export class Journal {
         entry &&
         entry.status === "done" &&
         entry.undoneAt === null &&
-        (entry.action === "copy" || entry.action === "create" || entry.action === "rename")
+        (entry.action === "copy" ||
+          entry.action === "create" ||
+          entry.action === "rename" ||
+          entry.action === "move" ||
+          entry.action === "trash")
       ) {
         return entry;
       }

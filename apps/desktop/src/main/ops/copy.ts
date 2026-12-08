@@ -2,6 +2,7 @@ import { SourceError, freeName } from "@maiden-vault/core";
 import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 // Copying files in (a drop onto a folder). Vault only ever adds: a name that
@@ -31,7 +32,7 @@ export interface CopyPlan {
 }
 
 /** Is `target` the same place as `root` or somewhere inside it? */
-function isWithin(root: string, target: string): boolean {
+export function isWithin(root: string, target: string): boolean {
   const back = path.relative(root, target);
   return !(back === ".." || back.startsWith(`..${path.sep}`) || path.isAbsolute(back));
 }
@@ -128,25 +129,138 @@ export interface CopiedItem {
   fingerprint: string;
 }
 
-async function copyOne(
-  from: string,
-  to: string,
-  onBytes: (n: number) => void,
-  discard: (absPath: string) => Promise<void>,
-): Promise<void> {
+/** Bigger reads and writes than the default 64 KB: much faster to a network drive. */
+const CHUNK_BYTES = 4 * 1024 * 1024;
+
+/** Lets a running copy be paused and resumed. A cancel wakes anyone waiting. */
+export class PauseGate {
+  private paused = false;
+  private waiting: (() => void)[] = [];
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+  pause(): void {
+    this.paused = true;
+  }
+  resume(): void {
+    this.paused = false;
+    const wake = this.waiting;
+    this.waiting = [];
+    for (const go of wake) go();
+  }
+  /** Resolves at once unless paused; then when resumed. Rejects if `signal` aborts first. */
+  wait(signal?: AbortSignal): Promise<void> {
+    if (!this.paused) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const go = () => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        this.waiting = this.waiting.filter((w) => w !== go);
+        reject(signal?.reason instanceof Error ? signal.reason : new Error("cancelled"));
+      };
+      this.waiting.push(go);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+}
+
+export interface CopyHooks {
+  /** Bytes that have just been written. */
+  onBytes: (n: number) => void;
+  /** A file is about to be copied: its path inside the item ("" for a lone file). */
+  onFile?: (name: string) => void;
+  /** A file has been copied and checked. */
+  onFileDone?: () => void;
+  /** Move a partial file or folder to the trash. */
+  discard: (absPath: string) => Promise<void>;
+  /** A partial item couldn't be removed and is still there. */
+  onStuck?: (absPath: string) => void;
+  signal?: AbortSignal;
+  gate?: PauseGate;
+}
+
+export function isCancel(e: unknown): boolean {
+  const code = (e as NodeJS.ErrnoException | null)?.code;
+  return code === "ABORT_ERR" || (e instanceof Error && e.name === "AbortError");
+}
+
+async function copyOne(from: string, to: string, hooks: CopyHooks): Promise<void> {
   try {
-    const reader = createReadStream(from);
-    reader.on("data", (chunk) => onBytes(chunk.length));
+    const { gate, signal } = hooks;
+    const reader = createReadStream(from, { highWaterMark: CHUNK_BYTES });
+    const meter = new Transform({
+      highWaterMark: CHUNK_BYTES,
+      transform(chunk: Buffer, _encoding, done) {
+        (gate ? gate.wait(signal) : Promise.resolve()).then(
+          () => {
+            hooks.onBytes(chunk.length);
+            done(null, chunk);
+          },
+          (e: unknown) => done(e instanceof Error ? e : new Error("cancelled")),
+        );
+      },
+    });
     // "wx": fail rather than replace anything that is already there.
-    await pipeline(reader, createWriteStream(to, { flags: "wx" }));
-    const stats = await fs.stat(from);
-    await fs.utimes(to, stats.atime, stats.mtime);
+    await pipeline(
+      reader,
+      meter,
+      createWriteStream(to, { flags: "wx", highWaterMark: CHUNK_BYTES }),
+      signal ? { signal } : {},
+    );
+    // A copy that isn't the size of the original is a failed copy, whatever the drive said.
+    const [original, copy] = await Promise.all([fs.stat(from), fs.stat(to)]);
+    if (copy.size !== original.size) {
+      throw new SourceError("internal", `“${path.basename(from)}” didn't copy completely`);
+    }
+    await fs.utimes(to, original.atime, original.mtime);
   } catch (e) {
     // A half-written copy is ours to clean up, and even then it goes to the trash, not away.
     // (EEXIST means the file there isn't ours: leave it alone.)
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") await discard(to).catch(() => {});
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
+      await hooks.discard(to).catch(() => hooks.onStuck?.(to));
+    }
     throw e;
   }
+}
+
+/**
+ * Copy one top-level item (a file, or a folder with everything in it) into `destDir`
+ * under the name the plan chose. If it fails or is cancelled part-way, the part that
+ * was made is moved to the trash and the error is thrown, so a finished item is always whole.
+ */
+export async function copyItem(
+  item: CopyItem,
+  destDir: string,
+  hooks: CopyHooks,
+): Promise<CopiedItem> {
+  const target = path.join(destDir, item.destName);
+  if (!item.isDir) {
+    hooks.onFile?.(path.basename(item.src));
+    await copyOne(item.src, target, hooks);
+    hooks.onFileDone?.();
+    const stats = await fs.stat(target);
+    return {
+      destName: item.destName,
+      isDir: false,
+      fingerprint: `${stats.size}:${Math.round(stats.mtimeMs)}`,
+    };
+  }
+  await fs.mkdir(target); // not recursive: it must be new
+  try {
+    for (const dir of item.dirs) await fs.mkdir(path.join(target, dir), { recursive: true });
+    for (const file of item.files) {
+      hooks.onFile?.(path.basename(file.rel));
+      await copyOne(path.join(item.src, file.rel), path.join(target, file.rel), hooks);
+      hooks.onFileDone?.();
+    }
+  } catch (e) {
+    await hooks.discard(target).catch(() => hooks.onStuck?.(target));
+    throw e;
+  }
+  return { destName: item.destName, isDir: true, fingerprint: "dir" };
 }
 
 /**
@@ -164,32 +278,14 @@ export async function runCopy(
   },
 ): Promise<void> {
   let done = 0;
-  const onBytes = (n: number) => {
-    done += n;
-    hooks.onProgress(done, plan.bytes);
-  };
   for (const item of plan.items) {
-    const target = path.join(plan.destDir, item.destName);
-    if (item.isDir) {
-      await fs.mkdir(target); // not recursive: it must be new
-      for (const dir of item.dirs) await fs.mkdir(path.join(target, dir), { recursive: true });
-      for (const file of item.files) {
-        await copyOne(
-          path.join(item.src, file.rel),
-          path.join(target, file.rel),
-          onBytes,
-          hooks.discard,
-        );
-      }
-      hooks.onItemDone({ destName: item.destName, isDir: true, fingerprint: "dir" });
-    } else {
-      await copyOne(item.src, target, onBytes, hooks.discard);
-      const stats = await fs.stat(target);
-      hooks.onItemDone({
-        destName: item.destName,
-        isDir: false,
-        fingerprint: `${stats.size}:${Math.round(stats.mtimeMs)}`,
-      });
-    }
+    const made = await copyItem(item, plan.destDir, {
+      onBytes: (n) => {
+        done += n;
+        hooks.onProgress(done, plan.bytes);
+      },
+      discard: hooks.discard,
+    });
+    hooks.onItemDone(made);
   }
 }
