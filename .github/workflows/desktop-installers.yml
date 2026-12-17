@@ -17,6 +17,12 @@
 #   APPLE_API_KEY_ID      that key's Key ID
 #   APPLE_API_ISSUER      the team's Issuer ID
 # Without them the Mac build still runs and produces UNSIGNED apps for testing.
+#
+# Content search (Twelve Labs) is switched on by one more secret:
+#   TWELVE_LABS_API_KEY   Maiden's Twelve Labs key
+# It is handed only to the two build steps below, which write it into the main process's
+# file and stop if it turns up anywhere else. The build log says "Content search: ON" or
+# "OFF", never the key. Without the secret the installers are built with content search off.
 name: Desktop installers
 
 on:
@@ -64,6 +70,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist:win
+        env:
+          # Built into the main process only; the build stops if it lands anywhere else.
+          TWELVE_LABS_API_KEY: ${{ secrets.TWELVE_LABS_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: maiden-vault-windows
@@ -115,6 +124,8 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       - run: npm run dist:mac
+        env:
+          TWELVE_LABS_API_KEY: ${{ secrets.TWELVE_LABS_API_KEY }}
       - name: What was built
         run: |
           cd apps/desktop/release

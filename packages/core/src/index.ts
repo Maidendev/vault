@@ -23,3 +23,5 @@ export * from "./time/timecode";
 export * from "./rename/template";
 export * from "./rename/sanitize";
 export * from "./rename/plan";
+export * from "./script/parse";
+export * from "./script/scenes";

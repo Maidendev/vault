@@ -4,6 +4,7 @@ import {
   MemoryFavoritesStore,
   SourceError,
   addFavorite,
+  coveringIndex,
   defaultLayout,
   formatBytes,
   isFavorite,
@@ -14,6 +15,7 @@ import {
   parseLayout,
   pruneSelection,
   relPathSegments,
+  scriptFormatForName,
   removeFavorite,
   selectAll,
   selectItem,
@@ -23,6 +25,10 @@ import {
   type EntryRef,
   type Favorite,
   type FavoritesStore,
+  type ContentControl,
+  type ContentStatus,
+  type IndexedFolderStatus,
+  type IndexingAction,
   type MenuCommand,
   type MenuState as MenuBarState,
   type Notice,
@@ -42,7 +48,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Eye, Info, PanelLeft, type LucideIcon } from "lucide-react";
+import {
+  Clapperboard,
+  Eye,
+  FolderPlus,
+  Info,
+  PanelLeft,
+  ScanSearch,
+  type LucideIcon,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -60,6 +74,10 @@ import { parseLocation, useBrowser, type BrowserLocation } from "./browse/useBro
 import type { VaultHost } from "./host";
 import { AppShell } from "./shell/AppShell";
 import { BatchRenameDialog } from "./shell/BatchRenameDialog";
+import { CollectDialog, collectNameFrom } from "./shell/CollectDialog";
+import { ContentSendDialog } from "./shell/ContentSendDialog";
+import { SceneFoldersDialog } from "./shell/SceneFoldersDialog";
+import { SceneSortDialog } from "./shell/SceneSortDialog";
 import { ContextMenu, type MenuItem, type MenuState } from "./shell/ContextMenu";
 import { DetailsPanel } from "./shell/DetailsPanel";
 import { TREE_QUERY } from "./shell/FolderTree";
@@ -70,7 +88,7 @@ import { TransferPanel } from "./shell/TransferPanel";
 import type { PanelSpec } from "./shell/Workspace";
 import { parseBool, usePersisted } from "./storage";
 import { useDebounced } from "./useDebounced";
-import { KIND_LABELS, cx, describeError, plural } from "./util";
+import { KIND_LABELS, cx, describeError, formatCount, plural } from "./util";
 
 interface VaultAppProps {
   /** Where files come from: LocalSource on desktop, MockSource (later CloudSource) on the web. */
@@ -82,6 +100,29 @@ interface VaultAppProps {
 }
 
 const FAVORITES_KEY = ["favorites"];
+const SCRIPT_ATTACHMENTS_KEY = ["scriptAttachments"];
+const INDEXED_FOLDERS_KEY = ["indexedFolders"];
+const CONTENT_STATUS_KEY = ["contentStatus"];
+
+/** How sending clips for content search is going, in a few words. */
+function contentSummary(status: ContentStatus): string {
+  const parts = [
+    status.ready > 0 ? `${formatCount(status.ready)} ready` : "",
+    status.working > 0 ? `${formatCount(status.working)} being indexed` : "",
+    status.waiting > 0 ? `${formatCount(status.waiting)} waiting` : "",
+    status.failed > 0 ? `${formatCount(status.failed)} failed` : "",
+  ].filter(Boolean);
+  const text = parts.length > 0 ? parts.join(" · ") : "nothing sent yet";
+  return `Content search: ${text}${status.paused ? " (paused)" : ""}`;
+}
+
+/** What a pass over an indexed folder found, in a few words. */
+function indexSummary(item: IndexedFolderStatus): string {
+  if (item.scanning) return "Looking through it now…";
+  if (item.scan === null) return item.state === "paused" ? "Paused" : "Not looked through yet";
+  const found = `${formatCount(item.scan.clips)} ${item.scan.clips === 1 ? "clip" : "clips"} in ${formatCount(item.scan.files)} ${item.scan.files === 1 ? "file" : "files"}, ${formatBytes(item.scan.bytes)}`;
+  return item.state === "paused" ? `Paused · ${found}` : found;
+}
 const SIZE_HINT = "Ctrl + scroll over the files also changes the size";
 
 /**
@@ -187,6 +228,16 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   const [searchText, setSearchText] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState<Entry[] | null>(null);
+  // The items the Collect dialog is open for.
+  const [collecting, setCollecting] = useState<Entry[] | null>(null);
+  /** The folder whose content-search estimate is open. */
+  const [contentFolder, setContentFolder] = useState<{ ref: EntryRef; name: string } | null>(null);
+  // The script the Scene Folders dialog is open for.
+  const [sceneScript, setSceneScript] = useState<Entry | null>(null);
+  // The folder (with a script attached) whose files are being sorted; `refs` null = every loose file in it.
+  const [sceneSort, setSceneSort] = useState<{ parent: EntryRef; refs: EntryRef[] | null } | null>(
+    null,
+  );
   const closeMenu = useCallback(() => setMenu(null), []);
   const [notice, setNotice] = useState<{ text: string; tone: Notice["tone"] } | null>(null);
   // What Cut or Copy remembered (nothing changes until Paste), and the copy, move or
@@ -222,6 +273,39 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     staleTime: Infinity,
   });
   const allFavorites: Favorite[] = favoritesQuery.data ?? [];
+  // Which folders have a script attached (desktop only).
+  const attachmentsQuery = useQuery({
+    queryKey: SCRIPT_ATTACHMENTS_KEY,
+    queryFn: () => (host ? host.scriptAttachments() : Promise.resolve([])),
+    enabled: host !== undefined,
+    staleTime: Infinity,
+  });
+  const attachments = attachmentsQuery.data ?? [];
+  // Which folders and drives Indexing is switched on for (desktop only). Asked again every
+  // two seconds while a pass is running, so the counts appear when it ends.
+  const indexedQuery = useQuery({
+    queryKey: INDEXED_FOLDERS_KEY,
+    queryFn: () => (host ? host.indexedFolders() : Promise.resolve([])),
+    enabled: host !== undefined,
+    staleTime: Infinity,
+    refetchInterval: (query) => (query.state.data?.some((item) => item.scanning) ? 2000 : false),
+  });
+  const indexed: IndexedFolderStatus[] = indexedQuery.data ?? [];
+  // Content search (desktop only, and only in a copy built with it). Asked again every few
+  // seconds while clips are on their way.
+  const contentQuery = useQuery({
+    queryKey: CONTENT_STATUS_KEY,
+    queryFn: () => (host ? host.contentStatus() : Promise.resolve(null)),
+    enabled: host !== undefined,
+    staleTime: Infinity,
+    refetchInterval: (query) => {
+      const status = query.state.data;
+      return status && (status.waiting > 0 || status.working > 0 || status.current) ? 3000 : false;
+    },
+  });
+  const contentSearch: ContentStatus | null = contentQuery.data?.available
+    ? contentQuery.data
+    : null;
   // Show the change at once, save it, and re-read what was really kept if saving fails.
   const saveFavorites = (next: Favorite[]) => {
     queryClient.setQueryData(FAVORITES_KEY, next);
@@ -442,6 +526,184 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
     if (!host || targets.length === 0) return;
     attempt(() => host.deleteItems(targets.map((t) => t.ref)), "Couldn't delete those items.");
   };
+  // Collect: the items of a search or a selection into one new folder. The dialog asks
+  // what to call it, where it goes and whether to copy or move; the main process then
+  // lists what will happen and asks once more before it makes anything.
+  // Scripts: a folder with a script attached holds that script's scene folders.
+  const attachedTo = (ref: EntryRef) =>
+    attachments.some((a) => a.folder.volumeId === ref.volumeId && a.folder.path === ref.path);
+  const placeLabel = (ref: EntryRef) =>
+    [
+      volumes.find((v) => v.id === ref.volumeId)?.name ?? "Drive",
+      ...relPathSegments(ref.path),
+    ].join(" › ");
+  const refreshAttachments = () =>
+    void queryClient.invalidateQueries({ queryKey: SCRIPT_ATTACHMENTS_KEY });
+  /** A file that could be a shot: not a folder, and not a script. */
+  const isShot = (entry: Entry) =>
+    entry.kind !== "folder" && scriptFormatForName(entry.name) === null;
+  // The selected files the header's sort button acts on; none selected means every loose file.
+  const shotsSelected = selectedEntries.filter(isShot);
+  /** "Sort into Scene Folders" for files in the open folder, when it has a script attached. */
+  const sceneSortItems = (targets: Entry[]): MenuItem[] => {
+    const files = targets.filter(isShot);
+    if (!host || !dir || searching || files.length === 0 || !attachedTo(dir)) return [];
+    return [
+      {
+        label:
+          files.length === 1
+            ? "Sort into Its Scene Folder…"
+            : `Sort ${plural(files.length, "file", "files")} into Scene Folders…`,
+        onSelect: () => setSceneSort({ parent: dir, refs: files.map((t) => t.ref) }),
+      },
+    ];
+  };
+  /** For a script file: make its scene folders. For a folder with a script: sort, or detach. */
+  const scriptItems = (entry: Entry): MenuItem[] => {
+    if (!host) return [];
+    if (entry.kind !== "folder") {
+      return scriptFormatForName(entry.name) === null
+        ? []
+        : [
+            {
+              label: "Make Scene Folders from This Script…",
+              onSelect: () => setSceneScript(entry),
+            },
+          ];
+    }
+    if (!attachedTo(entry.ref)) return [];
+    return [
+      {
+        label: "Sort Files into Scene Folders…",
+        onSelect: () => setSceneSort({ parent: entry.ref, refs: null }),
+      },
+      {
+        label: "Detach Script",
+        onSelect: () =>
+          attempt(async () => {
+            await host.detachScript(entry.ref);
+            refreshAttachments();
+            setNotice({
+              text: "The script is detached. The folders and files are as they were.",
+              tone: "done",
+            });
+          }, "The script couldn't be detached."),
+      },
+    ];
+  };
+  // Indexing: Vault keeps track of a folder or drive only after the person switches it on
+  // here. Folders inside an indexed one are covered by it and can't be switched separately.
+  const setIndexing = (ref: EntryRef, action: IndexingAction, done: string) => {
+    if (!host) return;
+    attempt(async () => {
+      queryClient.setQueryData(INDEXED_FOLDERS_KEY, await host.setIndexing(ref, action));
+      setNotice({ text: done, tone: "done" });
+    }, "Indexing couldn't be changed.");
+  };
+  /** The indexed folder the open folder is in, if any: shown as a chip in the header. */
+  const dirIndex = host && dir && !searching ? coveringIndex(indexed, dir, true) : null;
+  const controlContent = (action: ContentControl, done: string) => {
+    if (!host) return;
+    attempt(async () => {
+      queryClient.setQueryData(CONTENT_STATUS_KEY, await host.contentControl(action));
+      setNotice({ text: done, tone: "done" });
+    }, "Content search couldn't be changed.");
+  };
+  const indexingItems = (ref: EntryRef, name: string): MenuItem[] => {
+    if (!host) return [];
+    // The page can't tell which system it is on; treating names as caseless is the safe reading.
+    const cover = coveringIndex(indexed, ref, true);
+    const own = cover !== null && cover.folder.path.length === ref.path.length ? cover : null;
+    let children: MenuItem[];
+    if (own) {
+      children = [
+        { label: indexSummary(own), disabled: true },
+        { label: "", separator: true },
+        own.state === "on"
+          ? {
+              label: "Pause Indexing",
+              onSelect: () => setIndexing(ref, "paused", `Indexing is paused for “${name}”.`),
+            }
+          : {
+              label: "Resume Indexing",
+              onSelect: () => setIndexing(ref, "on", `Indexing “${name}” again.`),
+            },
+        {
+          label: "Stop Indexing",
+          onSelect: () =>
+            setIndexing(
+              ref,
+              "off",
+              `Indexing is off for “${name}”. The folder and its files are as they were.`,
+            ),
+        },
+      ];
+    } else if (cover) {
+      children = [{ label: `Indexed as part of “${cover.name}”`, disabled: true }];
+    } else {
+      children = [
+        {
+          label: ref.path === "" ? "Index This Drive" : "Index This Folder",
+          onSelect: () =>
+            setIndexing(
+              ref,
+              "on",
+              `Indexing “${name}” and everything in it. Nothing else on this computer is indexed.`,
+            ),
+        },
+      ];
+    }
+    if (contentSearch && cover) {
+      const sent =
+        contentSearch.ready + contentSearch.working + contentSearch.waiting + contentSearch.failed >
+        0;
+      children.push(
+        { label: "", separator: true },
+        {
+          label: "Send Clips for Content Search…",
+          onSelect: () => setContentFolder({ ref, name }),
+        },
+      );
+      if (sent) children.push({ label: contentSummary(contentSearch), disabled: true });
+      if (contentSearch.note) children.push({ label: contentSearch.note, disabled: true });
+      if (contentSearch.waiting > 0 || contentSearch.paused) {
+        children.push(
+          contentSearch.paused
+            ? {
+                label: "Resume Sending",
+                onSelect: () => controlContent("resume", "Sending clips again."),
+              }
+            : {
+                label: "Pause Sending",
+                onSelect: () =>
+                  controlContent("pause", "Sending is paused. Clips already sent stay searchable."),
+              },
+        );
+      }
+      if (contentSearch.failed > 0) {
+        children.push({
+          label: "Try Failed Clips Again",
+          onSelect: () => controlContent("retry", "Trying the failed clips again."),
+        });
+      }
+    }
+    return [{ label: "Indexing", children }];
+  };
+  const startCollect = (targets: Entry[]) => {
+    if (host && dir && targets.length > 0) setCollecting(targets);
+  };
+  const collectItems = (targets: Entry[]): MenuItem[] =>
+    host && dir
+      ? [
+          {
+            label:
+              targets.length === 1
+                ? "Collect into a New Folder…"
+                : `Collect ${plural(targets.length, "item", "items")} into a New Folder…`,
+            onSelect: () => startCollect(targets),
+          },
+        ]
+      : [];
   /** Cut, Copy, Paste (into a folder) and Delete, for the right-click menus. */
   const editItems = (targets: Entry[], pasteInto: Entry | null): MenuItem[] => {
     if (!host) return [];
@@ -497,7 +759,12 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
             },
           ]
         : [];
-    return joinGroups([opening, editItems(targets, null), renaming, making]);
+    return joinGroups([
+      opening,
+      editItems(targets, null),
+      renaming,
+      [...collectItems(targets), ...sceneSortItems(targets), ...making],
+    ]);
   };
 
   /**
@@ -573,7 +840,9 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
       opening,
       editItems([entry], isFolder ? entry : null),
       renaming,
-      making,
+      [...collectItems([entry]), ...sceneSortItems([entry]), ...making],
+      scriptItems(entry),
+      isFolder ? indexingItems(entry.ref, entry.name) : [],
       pinning,
       finding,
     ]);
@@ -628,6 +897,7 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
                 onSelect: () => saveFavorites(addFavorite(allFavorites, { ref, name })),
               },
         ],
+        indexingItems(ref, name),
         host && clipboard ? [{ label: `Paste into “${name}”`, onSelect: () => paste(ref) }] : [],
         host ? [{ label: host.revealLabel, onSelect: () => reveal(ref) }] : [],
       ]),
@@ -776,7 +1046,8 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
   // or menu is open.
   const onFileKey = useRef<(event: KeyboardEvent) => void>(() => {});
   onFileKey.current = (event) => {
-    if (!host || renaming || menu) return;
+    if (!host || renaming || collecting || contentFolder || sceneScript || sceneSort || menu)
+      return;
     const target = event.target;
     if (
       target instanceof HTMLElement &&
@@ -1060,6 +1331,74 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
           }}
         />
       )}
+      {contentFolder && host && (
+        <ContentSendDialog
+          host={host}
+          folder={contentFolder.ref}
+          name={contentFolder.name}
+          onClose={() => setContentFolder(null)}
+          onSent={(queued) => {
+            setContentFolder(null);
+            void queryClient.invalidateQueries({ queryKey: CONTENT_STATUS_KEY });
+            setNotice({
+              text: `Sending ${plural(queued, "clip", "clips")} for content search. You can keep working.`,
+              tone: "done",
+            });
+          }}
+        />
+      )}
+      {collecting && host && dir && volume && (
+        <CollectDialog
+          entries={collecting}
+          defaultName={searching ? collectNameFrom(searchTerm) : "Collected"}
+          defaultParent={{
+            ref: dir,
+            label: [volume.name, ...relPathSegments(dir.path)].join(" › "),
+          }}
+          chooseFolder={() => host.chooseFolder()}
+          onClose={() => setCollecting(null)}
+          onCollect={(parent, name, mode) => {
+            const refs = collecting.map((entry) => entry.ref);
+            setCollecting(null);
+            attempt(
+              async () => {
+                await host.collect(refs, parent, name, mode);
+              },
+              mode === "move" ? "The move failed." : "The copy failed.",
+            );
+          }}
+        />
+      )}
+      {sceneScript && host && (
+        <SceneFoldersDialog
+          scriptName={sceneScript.name}
+          defaultParent={{
+            ref: { ...sceneScript.ref, path: parentRelPath(sceneScript.ref.path) },
+            label: placeLabel({ ...sceneScript.ref, path: parentRelPath(sceneScript.ref.path) }),
+          }}
+          chooseFolder={() => host.chooseFolder()}
+          plan={(parent, template) => host.planSceneFolders(sceneScript.ref, parent, template)}
+          apply={(template, plan) => host.applySceneFolders(sceneScript.ref, template, plan)}
+          onClose={() => setSceneScript(null)}
+          onDone={() => {
+            setSceneScript(null);
+            refreshAttachments();
+            refreshFolders();
+          }}
+        />
+      )}
+      {sceneSort && host && (
+        <SceneSortDialog
+          parentLabel={placeLabel(sceneSort.parent)}
+          plan={() => host.planSceneSort(sceneSort.parent, sceneSort.refs)}
+          apply={(moves) => host.applySceneSort(sceneSort.parent, moves)}
+          onClose={() => setSceneSort(null)}
+          onDone={() => {
+            setSceneSort(null);
+            refreshFolders();
+          }}
+        />
+      )}
       <AppShell
         layout={layout}
         onLayout={setLayout}
@@ -1111,6 +1450,53 @@ function Browser({ source, favoritesStore, host }: BrowserProps) {
                 {searching || listing.isSuccess ? summary : " "}
               </div>
             </div>
+            {host && searching && searchQuery.isSuccess && entries.length > 0 && (
+              <button
+                type="button"
+                data-collect-open
+                onClick={() => startCollect(selectedEntries.length > 0 ? selectedEntries : entries)}
+                title="Copy or move these into one new folder, in a place you choose"
+                className="inline-flex h-8 items-center gap-1.5 rounded-button border border-border bg-raised px-3 text-[13px] hover:bg-accent"
+              >
+                <FolderPlus size={14} aria-hidden="true" />
+                {selectedEntries.length > 0
+                  ? `Collect ${plural(selectedEntries.length, "selected item", "selected items")}…`
+                  : `Collect all ${plural(entries.length, "match", "matches")}…`}
+              </button>
+            )}
+            {dirIndex && (
+              <span
+                data-indexed-chip
+                title={`Indexing is ${dirIndex.state === "paused" ? "paused" : "on"} for “${dirIndex.name}”. ${indexSummary(dirIndex)}`}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-button border border-border px-2.5 text-[12px] text-muted-foreground"
+              >
+                <ScanSearch size={14} aria-hidden="true" />
+                {dirIndex.scanning
+                  ? "Indexing…"
+                  : dirIndex.state === "paused"
+                    ? "Indexing paused"
+                    : "Indexed"}
+              </span>
+            )}
+            {host && dir && !searching && attachedTo(dir) && (
+              <button
+                type="button"
+                data-scene-sort-open
+                onClick={() => {
+                  setSceneSort({
+                    parent: dir,
+                    refs: shotsSelected.length > 0 ? shotsSelected.map((entry) => entry.ref) : null,
+                  });
+                }}
+                title="A script is attached to this folder. See which scene folder each file would go into."
+                className="inline-flex h-8 items-center gap-1.5 rounded-button border border-border bg-raised px-3 text-[13px] hover:bg-accent"
+              >
+                <Clapperboard size={14} aria-hidden="true" />
+                {shotsSelected.length > 0
+                  ? `Sort ${plural(shotsSelected.length, "selected file", "selected files")}…`
+                  : "Sort into scene folders…"}
+              </button>
+            )}
             <div className="flex items-center gap-3" title={SIZE_HINT}>
               <ThumbSizeSlider step={sizeStep} onChange={changeStep} />
               <PanelToggles isShown={shown} onToggle={togglePanelFor} />

@@ -213,6 +213,133 @@ export const organizePlanSchema = z.object({
 });
 ```
 
+## Scripts and scenes (added 16 Dec 2026; `schemas/script.ts`)
+
+```ts
+export const sceneSchema = z.object({
+  index: z.number().int().min(1),              // place in the script, from 1
+  number: z.string().nullable(),               // as printed: "14", "14A"; null if unnumbered
+  heading: z.string(),                         // "INT. HARBOR OFFICE - NIGHT"
+  setting: z.enum(["INT", "EXT", "INT/EXT", "OTHER"]),
+  location: z.string(), timeOfDay: z.string().nullable(),
+  summary: z.string().max(2000),               // synopsis lines, else action lines
+  characters: z.array(z.string()), dialogue: z.array(z.string()),
+});
+export const scriptSchema = z.object({ title: z.string().nullable(), format: z.enum(["fountain", "fdx"]), scenes: z.array(sceneSchema).max(2000) });
+
+export const sceneFolderPlanSchema = z.object({
+  parent: entryRefSchema,
+  rows: z.array(z.object({ sceneIndex: z.number().int(), name: z.string(), status: z.enum(["create", "exists", "invalid"]), reason: z.string().nullable() })),
+});
+export const sceneSortPlanSchema = z.object({
+  parent: entryRefSchema,
+  moves: z.array(z.object({
+    item: entryRefSchema, sceneIndex: z.number().int(), folder: z.string(),
+    evidence: z.enum(["metadata", "name", "transcript", "content"]),
+    confidence: z.enum(["exact", "likely", "possible"]), why: z.string(),
+  })),
+  unplaced: z.array(z.object({ item: entryRefSchema, reason: z.string() })),
+});
+```
+
+Readers and rules are in `packages/core/src/script/` (`parse.ts`, `scenes.ts`). PDF scripts
+are not read: that needs a PDF library, which is a dependency to ask about.
+
+A script attached to a folder (the folder holds that script's scene folders) is kept in the
+app's own data folder as `scripts.json`, never beside the person's files:
+
+```ts
+export const scriptAttachmentSchema = z.object({
+  folder: entryRefSchema,                      // where the scene folders are
+  script: entryRefSchema,                      // the .fountain or .fdx file
+  template: z.string(),                        // the name pattern used, so the same folders are found again
+  title: z.string().nullable(), sceneCount: z.number().int(),
+  attachedAt: z.string(),                      // ISO 8601
+});
+export const scriptAttachmentsFileSchema = z.object({ version: z.literal(1), attachments: z.array(scriptAttachmentSchema).max(500) });
+```
+
+One script per folder; attaching another replaces it. Detaching removes the line and touches
+no files. The script is read again each time a plan is made, so an edited script gives an
+up-to-date plan. (When the catalog arrives in slice 4 this moves into SQLite.)
+
+**Indexed folders** (`packages/core/src/schemas/indexing.ts`, built 17 Dec 2026). The folders
+and drives the person switched Indexing on for, kept as `indexed.json` in the app's data
+folder:
+
+```ts
+export const indexedFolderSchema = z.object({
+  folder: entryRefSchema,                      // path "" is a whole drive
+  name: z.string(),                            // the folder's or drive's name, for the page
+  state: z.enum(["on", "paused"]),
+  addedAt: z.string(),                         // ISO 8601
+  scan: z.object({ at: z.string(), files, clips, bytes }).nullable(), // the last full pass
+});
+export const indexedFoldersFileSchema = z.object({ version: z.literal(1), folders: z.array(indexedFolderSchema).max(200) });
+```
+
+Entries never nest: a folder inside an indexed one is covered by it (`coveringIndex`), and
+indexing a folder above others replaces them. The page gets each entry with `scanning`
+added.
+
+**The catalog** (`apps/desktop/src/main/catalog.ts`, built 17 Dec 2026): `catalog.db` in the
+app's data folder, SQLite. One row per file found in an indexed folder, written by each pass:
+
+```sql
+create table entries (
+  id integer primary key,
+  volume_id text not null, path text not null,   -- path relative to the drive, forward slashes
+  name text not null, kind text not null,        -- kind as in ENTRY_KINDS
+  size integer not null, mtime_ms integer not null,
+  fingerprint text not null,                     -- "size:mtime_ms"; indexed
+  seen integer not null,                         -- the pass that last saw the file
+  unique (volume_id, path)
+);
+create virtual table entries_fts using fts5 (name, content = 'entries', content_rowid = 'id');
+```
+
+Rows read back are parsed with `catalogEntrySchema` (`schemas/indexing.ts`). A pass that
+reaches the end drops the rows under its folder that it didn't see; Stop Indexing drops all
+of the folder's rows. The fingerprint is size and modified time, which a rename or a move on
+the same drive keeps, so a renamed file is the same file; two different files with the same
+size and time would share one (a stronger check, hashing part of the file, belongs with the
+upload in slice 5). The catalog is a cache: `pragma user_version` is the layout number, and
+a catalog that is damaged or from another layout is deleted and rebuilt from the drives.
+Still to come in it: `media`, `user_meta`, `collections`, and the script attachments.
+
+**To write when their slices start** (sketches, not code yet): `contentItemSchema` (fingerprint, Twelve Labs asset and indexed-asset
+ids, status `queued | preparing | uploading | checking | indexing | ready | failed | skipped`,
+seconds, bytes sent), `contentHitSchema` (item, clips as `{ startFrame, endFrame, rate, rank,
+said }`), `collectRequestSchema` (items, destination folder, new folder name, copy or move)
+and `aiAuditEntrySchema` (vendor, model, purpose, usage, durationMs, requestHash, at).
+
+**Content search** (`apps/desktop/src/main/content/`, built 17 Dec 2026; shapes in
+`schemas/content.ts`). Two files in the app's data folder:
+
+- `content.db` (SQLite through `node:sqlite`). **Not a cache**: it is the only record of
+  which clip was sent and what Twelve Labs calls it, so it is never deleted to "start
+  again"; if it can't be opened, content search stays off. Tables:
+  - `meta (key, value)`: `installId` (random, made on first send), `indexId` (the one
+    Twelve Labs index of this installation), `paused`.
+  - `files (volume_id, path, fingerprint, key, name, seconds, width, height, has_audio, hdr,
+    problem)`, one row per measured video file. `fingerprint` is size and time as in the
+    catalog. `key` is made from the file's size and its first and last 64 KB, so a copy, a
+    rename or a move has the same key and different footage doesn't. `problem` is why the
+    clip can't be sent, or null.
+  - `clips (key, state, name, seconds, asset_id, indexed_asset_id, bytes_sent, error,
+    attempts, updated_at)`, one row per clip sent, being sent or waiting. `state` is one of
+    `queued`, `copying`, `uploading`, `checking`, `indexing`, `ready`, `failed`, `removing`.
+    Dates are ISO 8601.
+- `ai-audit.jsonl`, one line per call to Twelve Labs: `at`, `vendor`, `model`, `purpose`
+  (`create-index`, `upload`, `check-upload`, `index`, `check-index`, `remove`, `search`),
+  `usage {bytes, seconds, searches}`, `durationMs`, `requestHash` (SHA-256 of method, path
+  and body), `status`, `ok`. The schema is strict: a line can't hold a key, search text, a
+  file name or an address.
+
+What the page is told: `contentStatusSchema` (counts, the clip being sent, a note) and
+`contentEstimateSchema` (clips, seconds, upload bytes, monthly dollars, what is left out
+and why). Neither has a place for the key.
+
 ## Journal (undo)
 
 ```ts

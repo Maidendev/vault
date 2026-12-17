@@ -44,7 +44,11 @@ function fitFilter(longest: number): string {
 
 /** The picture filter chain: size, then colour to Rec.709 8-bit (tone mapped first when HDR). */
 export function proxyVideoFilter(longestSide: number, hdr: HdrTransfer | null): string {
-  const fit = fitFilter(longestSide);
+  return toRec709(fitFilter(longestSide), hdr);
+}
+
+/** A `scale=…` filter followed by the conversion to Rec.709 8-bit (tone mapped first when HDR). */
+export function toRec709(fit: string, hdr: HdrTransfer | null): string {
   if (hdr) {
     // Linear light → Hable tone map → Rec.709. Needs ffmpeg's zscale (libzimg).
     return [

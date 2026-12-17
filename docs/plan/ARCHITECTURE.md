@@ -80,7 +80,7 @@ Match Maiden's versions where both use a package (from `PokitEncoder-Desk/packag
 | Large lists | `@tanstack/react-virtual` | Grids of 10k+ items. |
 | Schemas | Zod 3 | Same as Maiden. |
 | Desktop shell | Electron 41 (Maiden's major), electron-builder | appId `com.maidenmedia.vault` (new identity — pick once, never change). |
-| Local index | `better-sqlite3` with FTS5 | Native module: rebuild for Electron (`electron-builder install-app-deps`). |
+| Local index | `node:sqlite` (the SQLite built into Node and Electron) with FTS5 | Changed 17 Dec 2026 from `better-sqlite3`: checked working with FTS5 in Node 24 and Electron 41, so no dependency and no native module to rebuild per installer. Node has not always marked this module stable: VERIFY its status and that it still loads on each Electron upgrade (the catalog test covers plain Node; the self-check covers Electron). If it is ever dropped, `better-sqlite3` fits behind the same `Catalog` interface. |
 | Folder watching | `@parcel/watcher` | Native, handles very large trees better than chokidar. |
 | Volumes | Windows: direct `Win32_LogicalDisk` and bus-type queries through PowerShell. macOS, Linux: `systeminformation` (`fsSize`, `blockDevices`). Mounts noticed by a cheap one-second poll. | Changed 1 Dec 2026: on a 9-drive Windows workstation `systeminformation` took over 3 s and reported USB hard drives as internal. VERIFY the macOS and Linux path on real machines, and Windows network drives. |
 | Media | `ffmpeg-static`, `ffprobe-static` | As MaidenPlayer bundles them. Argument arrays only. |
@@ -128,6 +128,8 @@ journal entry first, then performs it.
 | `journal` | Append-only log of every rename, move, copy and delete with before/after paths and fingerprints; undo replays it backwards. |
 | `bridges` | Maiden (HTTP to its local server), MaidenPlayer (`.maidenplaylist` + open), OS drag-out via `webContents.startDrag`. |
 | `ipc` | One handler per Source method; every payload parsed with the core schema on the way in and out. |
+| `content` (sending built 17 Dec 2026 in `apps/desktop/src/main/content/`; search is slice 6) | Content search through Twelve Labs (INTEGRATIONS.md section 4): the chosen content folders, a queue that makes a small copy of each clip with ffmpeg, uploads it, waits for indexing and records the ids against the file's fingerprint in the catalog; search that turns Twelve Labs' answers back into local files and frame ranges; `ai-audit.jsonl`. The Twelve Labs key is Maiden's and is built into the installer (decided 17 Dec 2026, replacing the 16 Dec plan of a hosted server): the release workflow writes it into the main-process build from a GitHub secret, it is never in git, the preload or the page, and a build without it has content search off. This module calls Twelve Labs from the main process; there is no sign-in, server or usage cap, and the only cost control is that indexing is on only for folders the person chose. Uses the work limiter (pauses during playback and on battery). Plain HTTPS from the main process, no SDK. |
+| `script` (planned) | Reads a `.fountain` or `.fdx` file (size-capped, never a link), hands the text to `core/script`, and turns the scene-folder and scene-sort plans into journaled folder creation and moves through `ops`. |
 
 Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` for the
 renderer, a CSP that allows only the app's own origin, the `vault-media://` protocol for

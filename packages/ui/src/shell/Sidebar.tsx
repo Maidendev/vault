@@ -154,6 +154,7 @@ export function Sidebar({
                 volume={volume}
                 selected={volume.id === location?.volumeId && location.path === ""}
                 onOpen={() => onOpenFolder(volume.id, "")}
+                onMenu={(x, y) => onFolderMenu(volume.id, "", volume.name, x, y)}
               />
             </div>
           </div>

@@ -93,6 +93,35 @@ in the browser and on the phone — wired straight into Maiden and MaidenPlayer.
 - **Collections:** hand-picked sets that point at files without moving them.
 - **Smart collections:** saved searches.
 
+### 5a. Find by what is in a clip, collect, and scene folders (added 16 Dec 2026)
+
+- **Indexing is switched on per folder** (decided 16 Dec 2026). Content search ships in
+  every copy of Vault but does nothing until it is activated. Right-click a folder or a drive
+  ▸ **Indexing** turns it on for that folder and everything in it, and Vault then keeps
+  track of that folder only: new clips in it are indexed, removed ones are taken out. Nothing
+  outside an indexed folder is ever sent, so the work and the bill stay with the project and
+  never spread to the whole computer. The same menu shows the state (indexing, up to date,
+  paused) and has Pause and Stop Indexing; an indexed folder carries a badge.
+- Vault keeps a catalog of what is in an indexed folder (where each file is, its
+  fingerprint) and sends a small copy of each clip to Twelve Labs. Before anything is sent it
+  shows the number of clips, the hours, the size of what will be uploaded and what it will
+  cost a month. See INTEGRATIONS.md section 4.
+- **Search inside clips.** The search box gets a second mode beside "Names": type "red truck
+  on a pier at night" or a line of dialogue, and get the clips that show or say it, best
+  first, each with the moment it happens. Clicking a result plays from that moment.
+- **Collect.** From any search (by name or by content) or any selection: **Collect into a
+  folder…** names a new folder (the search words by default), lets the person choose where it
+  goes, and copies (the default) or moves the files there. The list is shown first; the
+  journal records it; it can be undone. A Collection (which points at files and moves
+  nothing) is offered in the same dialog once collections exist.
+- **Script and scene folders.** Attach a script (Fountain `.fountain`, Final Draft `.fdx`) to
+  a folder. Vault reads its scenes and proposes one folder per scene
+  (`014 INT. HARBOR OFFICE - NIGHT`; the name pattern can be changed). Then **Sort into scene
+  folders** proposes a scene for each shot, with the reason beside it: the Scene field, a
+  scene number in the file name (`Sc014_T03`, slate `14A-3`), what is said in the clip
+  matched to the scene's dialogue, or a content-search match on what the scene describes.
+  Shots with no evidence stay put and are listed. A person approves the moves.
+
 ### 6. Review (Frame.io side)
 
 - Notes pinned to a frame (or a range), with drawings on the frame, replies, @mentions,

@@ -74,7 +74,12 @@ async function walk(root: string, counter: { skipped: number; count: number }) {
 
 /** What copying `sources` into `destDir` would do. Reads, never writes. */
 export async function planCopy(destDir: string, sources: readonly string[]): Promise<CopyPlan> {
-  const taken = new Set((await fs.readdir(destDir)).map((n) => n.toLowerCase()));
+  // A destination that doesn't exist yet (a folder about to be made) has nothing in it.
+  const there = await fs.readdir(destDir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return [] as string[];
+    throw e;
+  });
+  const taken = new Set(there.map((n) => n.toLowerCase()));
   const plan: CopyPlan = { destDir, items: [], bytes: 0, fileCount: 0, skipped: 0 };
   const counter = { skipped: 0, count: 0 };
   const seen = new Set<string>();

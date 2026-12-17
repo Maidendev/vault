@@ -15,6 +15,8 @@ import {
   utf8ByteLength,
   zipNameFor,
   type EntryRef,
+  type IndexedFolderStatus,
+  type IndexingAction,
   type JournalEntry,
   type Notice,
   type OpenWithApp,
@@ -22,6 +24,12 @@ import {
   type RenamePlan,
   type RenamePlanRow,
   type RenameRule,
+  type SceneFolderPlan,
+  type SceneFoldersPreview,
+  type SceneFoldersResult,
+  type SceneSortPreview,
+  type SceneSortResult,
+  type ScriptAttachment,
   type TransferMode,
   type TransferProgress,
   type Volume,
@@ -29,11 +37,15 @@ import {
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { Catalog } from "../catalog";
+import type { ContentHooks } from "../content/service";
 import { resolveRealInVolume } from "../fs/list";
 import { locateAbsolutePath } from "../fs/locate";
 import { archiveCommand, runArchive, type ArchiveCommand } from "./compress";
 import { planCopy, runCopy, type CopiedItem } from "./copy";
+import { createIndexingOps } from "./indexing";
 import type { Journal } from "./journal";
+import { createSceneOps } from "./scenes";
 import { createTransferOps } from "./transfer";
 import {
   isInterpreter,
@@ -82,6 +94,16 @@ export interface FileOpsDeps {
   listApps?: (filePath: string, platform: NodeJS.Platform) => Promise<AppHandler[]>;
   launch?: typeof launch;
   archive?: (command: ArchiveCommand) => Promise<void>;
+  /** Where script attachments are kept (`scripts.json` in the app's data folder). Left out: kept in memory. */
+  scriptsFile?: string | null;
+  /** Where the list of indexed folders is kept (`indexed.json` in the app's data folder). Left out: kept in memory. */
+  indexFile?: string | null;
+  /** The catalog passes write each file's row to (`catalog.db`). Left out: passes only count. */
+  catalog?: Catalog | null;
+  /** A pass over an indexed folder ended: the page should ask for the list again. */
+  indexingChanged?: () => void;
+  /** Content search, told when a folder's files change so stored copies don't outlive them. */
+  content?: ContentHooks | null;
 }
 
 export interface FileOps {
@@ -106,6 +128,47 @@ export interface FileOps {
   /** Delete: moves the items to the Recycle Bin / Trash, after the person confirms. */
   trashItems(refs: EntryRef[]): Promise<{ status: "trashed" | "cancelled"; count: number }>;
   controlTransfer(id: string, action: "pause" | "resume" | "cancel"): void;
+  /**
+   * Collect: copy or move items into a new folder inside `parent`. The folder is made only
+   * after the person agrees; a taken name gets "_2". `folder` is null when nothing was made.
+   */
+  collect(
+    refs: EntryRef[],
+    parent: EntryRef,
+    name: string,
+    mode: TransferMode,
+  ): Promise<{ status: "done" | "cancelled"; count: number; folder: EntryRef | null }>;
+  /** The folders and drives Indexing is switched on for. */
+  listIndexedFolders(): Promise<IndexedFolderStatus[]>;
+  /** Switch Indexing on, pause it or stop it for one folder or drive. Touches no files. */
+  setIndexing(folder: EntryRef, action: IndexingAction): Promise<IndexedFolderStatus[]>;
+  /** Start a pass over every folder that is switched on. Called once when the app starts. */
+  resumeIndexing(): Promise<void>;
+  /** Resolves when no pass is running. */
+  indexingIdle(): Promise<void>;
+  /** The scripts attached to folders. */
+  listScriptAttachments(): Promise<ScriptAttachment[]>;
+  /** Forget which script a folder belongs to. Touches no files. */
+  detachScript(folder: EntryRef): Promise<void>;
+  /** One folder per scene of a script: what would be made. Reads; changes nothing. */
+  planSceneFolders(
+    script: EntryRef,
+    parent: EntryRef,
+    template: string,
+  ): Promise<SceneFoldersPreview>;
+  /** Makes the scene folders of a plan the person has seen, and attaches the script to the folder. */
+  applySceneFolders(
+    script: EntryRef,
+    template: string,
+    plan: SceneFolderPlan,
+  ): Promise<SceneFoldersResult>;
+  /** Which scene folder each item belongs in, with the reason. Reads; changes nothing. */
+  planSceneSort(parent: EntryRef, refs: EntryRef[] | null): Promise<SceneSortPreview>;
+  /** Moves the rows the person left ticked into their scene folders. */
+  applySceneSort(
+    parent: EntryRef,
+    moves: { item: EntryRef; folder: string }[],
+  ): Promise<SceneSortResult>;
   /** What a batch rename would do. Reads folder names; changes nothing. */
   planRename(refs: EntryRef[], rule: RenameRule): Promise<RenamePlan>;
   /** Carries out the rows of a plan the person has seen. All rows are checked before the first change. */
@@ -217,6 +280,29 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
     refFor,
     fingerprintOf,
     sameDrive: deps.sameDrive,
+  });
+
+  const indexing = createIndexingOps({
+    platform: deps.platform,
+    file: deps.indexFile ?? null,
+    resolve,
+    changed: () => deps.indexingChanged?.(),
+    catalog: deps.catalog ?? null,
+    passEnded: (folder) => deps.content?.passEnded(folder),
+    fingerprintOf,
+  });
+
+  const scenes = createSceneOps({
+    platform: deps.platform,
+    journal: deps.journal,
+    attachmentsFile: deps.scriptsFile ?? null,
+    notice: (n) => deps.notify(n),
+    place,
+    resolve,
+    entry,
+    refFor,
+    fingerprintOf,
+    validName: isValidNewName,
   });
 
   /**
@@ -567,6 +653,61 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
     trashItems: (refs) => transfers.trashItems(refs),
     controlTransfer: (id, action) => transfers.control(id, action),
 
+    listIndexedFolders: () => indexing.list(),
+    async setIndexing(folder, action) {
+      // Stopping also removes what was sent to Twelve Labs for this folder. That can't be
+      // taken back (the clips would have to be sent again), so the person is asked first.
+      const sent = action === "off" ? (deps.content?.sentUnder(folder) ?? 0) : 0;
+      if (sent > 0) {
+        const approved = await deps.confirm({
+          message: "Stop indexing this folder?",
+          detail: [
+            `${plural(sent, "clip was", "clips were")} sent to Twelve Labs for content search. Stopping removes ${sent === 1 ? "that copy" : "those copies"} from Twelve Labs, and ${sent === 1 ? "the clip" : "the clips"} can no longer be found by what is in ${sent === 1 ? "it" : "them"}.`,
+            "Your own files are not touched.",
+          ].join("\n\n"),
+          accept: "Stop Indexing",
+        });
+        if (!approved) return indexing.list();
+      }
+      const list = await indexing.set(folder, action);
+      if (action === "off") void deps.content?.forget(folder);
+      return list;
+    },
+    resumeIndexing: () => indexing.resume(),
+    indexingIdle: () => indexing.idle(),
+
+    listScriptAttachments: () => scenes.attachments(),
+    detachScript: (folder) => scenes.detach(folder),
+    planSceneFolders: (script, parent, template) => scenes.planFolders(script, parent, template),
+    applySceneFolders: (script, template, plan) => scenes.applyFolders(script, template, plan),
+    planSceneSort: (parent, refs) => scenes.planSort(parent, refs),
+    applySceneSort: (parent, moves) => scenes.applySort(parent, moves),
+
+    async collect(refs, parent, rawName, mode) {
+      const wanted = rawName.trim();
+      if (!isValidNewName(wanted)) {
+        throw new SourceError(
+          "invalid",
+          `“${wanted}” isn't a name a folder can have. Leave out \\ / : * ? " < > | and a dot at the end.`,
+        );
+      }
+      const { volume, abs: parentAbs } = await resolve(parent);
+      if (volume.readOnly) throw new SourceError("denied", "That drive is read-only");
+      if (!(await fs.lstat(parentAbs).catch(() => null))?.isDirectory()) {
+        throw new SourceError("invalid", "The new folder can only be made inside a folder");
+      }
+      // Never merged into a folder that is already there: a taken name gets "_2", "_3"…
+      const taken = lower(await fs.readdir(parentAbs));
+      let name = wanted;
+      for (let n = 2; taken.has(name.toLowerCase()) && n < 10_000; n += 1) {
+        name = `${wanted}_${n}`;
+      }
+      const result = await transfers.transfer(refs, parent, mode, { newFolder: name });
+      const folder = refFor(parent.volumeId, joinRelPath(parent.path, name));
+      const made = (await fs.lstat(path.join(parentAbs, name)).catch(() => null)) !== null;
+      return { ...result, folder: made ? folder : null };
+    },
+
     async planRename(refs, rule) {
       // Clashes are checked against the names in each item's own folder, so items
       // are planned folder by folder (a search can bring items from several).
@@ -732,6 +873,10 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
       // What can still be moved to the trash, and what has changed since.
       const targets: { abs: string; name: string }[] = [];
       let changed = 0;
+      // A folder Vault made (Collect, scene folders) is only taken away while it is empty: whatever a
+      // person has put in it since is theirs.
+      const madeFolder =
+        last.action === "create" && last.ops.some((op) => op.fingerprint === "dir");
       for (const op of last.ops) {
         if (!op.to) continue;
         try {
@@ -740,7 +885,9 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
           if (!stats) continue; // already gone
           const same =
             op.fingerprint === null ||
-            op.fingerprint === "dir" ||
+            (op.fingerprint === "dir" &&
+              stats.isDirectory() &&
+              (!madeFolder || (await fs.readdir(abs)).length === 0)) ||
             op.fingerprint === `${stats.size}:${Math.round(stats.mtimeMs)}`;
           if (same) targets.push({ abs, name: path.basename(abs) });
           else changed += 1;
@@ -749,7 +896,14 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
         }
       }
 
-      const what = last.action === "create" ? "zip" : "copy";
+      const severalFolders = madeFolder && last.ops.length > 1;
+      const what = severalFolders
+        ? "new folders"
+        : madeFolder
+          ? "new folder"
+          : last.action === "create"
+            ? "zip"
+            : "copy";
       const approved = await deps.confirm({
         message: `Undo the last ${what}?`,
         detail: [
@@ -760,7 +914,11 @@ export function createFileOps(deps: FileOpsDeps): FileOps {
                 .join("\n")}${targets.length > 8 ? `\n…and ${targets.length - 8} more` : ""}`
             : "There is nothing left to move.",
           changed > 0
-            ? `${plural(changed, "item", "items")} changed since or can't be reached, so ${changed === 1 ? "it is" : "they are"} left alone.`
+            ? madeFolder
+              ? severalFolders
+                ? `${plural(changed, "folder has", "folders have")} things in ${changed === 1 ? "it" : "them"} now or can't be reached, so ${changed === 1 ? "it is" : "they are"} left alone.`
+                : "The folder has things in it now or can't be reached, so it is left alone."
+              : `${plural(changed, "item", "items")} changed since or can't be reached, so ${changed === 1 ? "it is" : "they are"} left alone.`
             : "",
         ]
           .filter(Boolean)

@@ -6,6 +6,26 @@ import {
   planRenameResponseSchema,
   searchRequestSchema,
   searchResponseSchema,
+  applySceneFoldersRequestSchema,
+  applySceneFoldersResponseSchema,
+  applySceneSortRequestSchema,
+  applySceneSortResponseSchema,
+  detachScriptRequestSchema,
+  contentControlRequestSchema,
+  contentEstimateResponseSchema,
+  contentFolderRequestSchema,
+  contentSendResponseSchema,
+  contentStatusResponseSchema,
+  indexedFoldersResponseSchema,
+  setIndexingRequestSchema,
+  planSceneFoldersRequestSchema,
+  planSceneFoldersResponseSchema,
+  planSceneSortRequestSchema,
+  planSceneSortResponseSchema,
+  scriptAttachmentsResponseSchema,
+  chooseFolderResponseSchema,
+  collectRequestSchema,
+  collectResponseSchema,
   compressRequestSchema,
   compressResponseSchema,
   copyInRequestSchema,
@@ -57,12 +77,23 @@ const compressResult = ipcResultSchema(compressResponseSchema);
 const copyInResult = ipcResultSchema(copyInResponseSchema);
 const transferResult = ipcResultSchema(transferResponseSchema);
 const trashItemsResult = ipcResultSchema(trashItemsResponseSchema);
+const collectResult = ipcResultSchema(collectResponseSchema);
+const chooseFolderResult = ipcResultSchema(chooseFolderResponseSchema);
 const playableResult = ipcResultSchema(playableResponseSchema);
 const sequenceResult = ipcResultSchema(sequenceResponseSchema);
 const probeResult = ipcResultSchema(probeResponseSchema);
 const searchResult = ipcResultSchema(searchResponseSchema);
 const planRenameResult = ipcResultSchema(planRenameResponseSchema);
 const applyRenameResult = ipcResultSchema(applyRenameResponseSchema);
+const scriptAttachmentsResult = ipcResultSchema(scriptAttachmentsResponseSchema);
+const indexedFoldersResult = ipcResultSchema(indexedFoldersResponseSchema);
+const contentStatusResult = ipcResultSchema(contentStatusResponseSchema);
+const contentEstimateResult = ipcResultSchema(contentEstimateResponseSchema);
+const contentSendResult = ipcResultSchema(contentSendResponseSchema);
+const planSceneFoldersResult = ipcResultSchema(planSceneFoldersResponseSchema);
+const applySceneFoldersResult = ipcResultSchema(applySceneFoldersResponseSchema);
+const planSceneSortResult = ipcResultSchema(planSceneSortResponseSchema);
+const applySceneSortResult = ipcResultSchema(applySceneSortResponseSchema);
 
 const refused: IpcResult<never> = {
   ok: false,
@@ -238,6 +269,105 @@ const bridge: VaultBridge = {
     return parsed(
       trashItemsResult,
       await ipcRenderer.invoke(IPC_CHANNELS.trashItems, checked.data),
+    );
+  },
+
+  collect: async (refs, parent, name, mode) => {
+    const checked = collectRequestSchema.safeParse({ refs, parent, name, mode });
+    if (!checked.success) return refused;
+    return parsed(collectResult, await ipcRenderer.invoke(IPC_CHANNELS.collect, checked.data));
+  },
+
+  chooseFolder: async () =>
+    parsed(chooseFolderResult, await ipcRenderer.invoke(IPC_CHANNELS.chooseFolder)),
+
+  indexedFolders: async () =>
+    parsed(indexedFoldersResult, await ipcRenderer.invoke(IPC_CHANNELS.indexedFolders)),
+
+  setIndexing: async (folder, action) => {
+    const checked = setIndexingRequestSchema.safeParse({ folder, action });
+    if (!checked.success) return refused;
+    return parsed(
+      indexedFoldersResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.setIndexing, checked.data),
+    );
+  },
+
+  contentStatus: async () =>
+    parsed(contentStatusResult, await ipcRenderer.invoke(IPC_CHANNELS.contentStatus)),
+
+  contentEstimate: async (folder) => {
+    const checked = contentFolderRequestSchema.safeParse({ folder });
+    if (!checked.success) return refused;
+    return parsed(
+      contentEstimateResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.contentEstimate, checked.data),
+    );
+  },
+
+  contentSend: async (folder) => {
+    const checked = contentFolderRequestSchema.safeParse({ folder });
+    if (!checked.success) return refused;
+    return parsed(
+      contentSendResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.contentSend, checked.data),
+    );
+  },
+
+  contentControl: async (action) => {
+    const checked = contentControlRequestSchema.safeParse({ action });
+    if (!checked.success) return refused;
+    return parsed(
+      contentStatusResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.contentControl, checked.data),
+    );
+  },
+
+  scriptAttachments: async () =>
+    parsed(scriptAttachmentsResult, await ipcRenderer.invoke(IPC_CHANNELS.scriptAttachments)),
+
+  detachScript: async (folder) => {
+    const checked = detachScriptRequestSchema.safeParse(folder);
+    if (!checked.success) return refused;
+    return parsed(
+      entryActionResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.detachScript, checked.data),
+    );
+  },
+
+  planSceneFolders: async (script, parent, template) => {
+    const checked = planSceneFoldersRequestSchema.safeParse({ script, parent, template });
+    if (!checked.success) return refused;
+    return parsed(
+      planSceneFoldersResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.planSceneFolders, checked.data),
+    );
+  },
+
+  applySceneFolders: async (script, template, plan) => {
+    const checked = applySceneFoldersRequestSchema.safeParse({ script, template, plan });
+    if (!checked.success) return refused;
+    return parsed(
+      applySceneFoldersResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.applySceneFolders, checked.data),
+    );
+  },
+
+  planSceneSort: async (parent, refs) => {
+    const checked = planSceneSortRequestSchema.safeParse({ parent, refs });
+    if (!checked.success) return refused;
+    return parsed(
+      planSceneSortResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.planSceneSort, checked.data),
+    );
+  },
+
+  applySceneSort: async (parent, moves) => {
+    const checked = applySceneSortRequestSchema.safeParse({ parent, moves });
+    if (!checked.success) return refused;
+    return parsed(
+      applySceneSortResult,
+      await ipcRenderer.invoke(IPC_CHANNELS.applySceneSort, checked.data),
     );
   },
 

@@ -193,6 +193,47 @@ const multiOk =
   !m.topBarButtons.includes("Review") &&
   m.topBarButtons.includes("Batch rename") &&
   (group === null || (group.tiles === group.selected && group.playing));
+const sc = result.scenes;
+console.log(
+  `  scene folders:  script menu has "Make Scene Folders": ${sc.scriptMenu.some((l) => l.startsWith("Make Scene Folders"))}; plan [${sc.folderRows.join(" ; ")}]`,
+);
+console.log(`                  on disk [${sc.foldersOnDisk.join(", ")}]`);
+console.log(`  scene sort:     plan [${sc.sortRows.join(" ; ")}]`);
+console.log(`                  on disk [${sc.sortedOnDisk.join(", ")}]`);
+const scenesOk =
+  sc.scriptMenu.some((l) => l.startsWith("Make Scene Folders")) &&
+  sc.foldersOnDisk.length === 2 &&
+  sc.foldersOnDisk[0].startsWith("001 ") &&
+  sc.sortRows.length === 2 &&
+  sc.sortedOnDisk.includes(`${sc.foldersOnDisk[0]}/HL_Sc001_T01.mov`) &&
+  sc.sortedOnDisk.includes(`${sc.foldersOnDisk[1]}/2-1.mov`) &&
+  sc.sortedOnDisk.includes("(loose) A003_C012.mov") &&
+  sc.sortedOnDisk.length === 3;
+const ix = result.indexing;
+console.log(
+  `  indexing:       before [${ix.before.join(" | ")}]; on [${ix.on.join(" | ")}]; after Stop [${ix.afterStop.join(" | ")}]`,
+);
+const indexingOk =
+  ix.before.length === 1 &&
+  ix.before[0] === "Index This Folder" &&
+  ix.on.includes("Pause Indexing") &&
+  ix.on.includes("Stop Indexing") &&
+  ix.afterStop.length === 1 &&
+  ix.afterStop[0] === "Index This Folder";
+const cs = result.content;
+console.log(
+  `  content search: clip made ${cs.clipMade}; estimate [${cs.facts.join(" | ")}]; button "${cs.sendLabel}"; then "${cs.summary}"`,
+);
+console.log(`                  pretend Twelve Labs calls: ${cs.calls.join(", ")}`);
+console.log(`                  asked before removing: [${cs.confirms.join(" | ")}]`);
+const contentOk =
+  cs.clipMade &&
+  cs.facts[0] === "1" &&
+  cs.sendLabel === "Send 1 clip" &&
+  cs.summary.includes("1 ready") &&
+  cs.calls.filter((c) => c === "POST /assets").length === 1 &&
+  cs.calls.some((c) => c.startsWith("DELETE /assets/")) &&
+  cs.confirms.includes("Stop indexing this folder?");
 console.log(`  console errors: ${result.consoleErrors.length}`);
 for (const message of result.consoleErrors) console.log(`    ${message}`);
 console.log(`  screenshots:    ${outDir}`);
@@ -205,6 +246,9 @@ process.exit(
     layoutOk &&
     opsOk &&
     multiOk &&
+    scenesOk &&
+    indexingOk &&
+    contentOk &&
     result.consoleErrors.length === 0
     ? 0
     : 1,

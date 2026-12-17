@@ -1,14 +1,22 @@
-import { IPC_CHANNELS, buildMediaUrl } from "@maiden-vault/core";
+import { IPC_CHANNELS, SourceError, buildMediaUrl } from "@maiden-vault/core";
 import { BrowserWindow, app, dialog, nativeImage, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { FavoritesFileStore } from "./favorites";
+import { openCatalog, type Catalog } from "./catalog";
+import { createAuditLog } from "./content/audit";
+import { inspectClip, makeContentCopy } from "./content/ffmpeg";
+import { builtInKey } from "./content/key";
+import { createContentService } from "./content/service";
+import { openContentStore, type ContentStore } from "./content/store";
+import { createTwelveLabs } from "./content/twelvelabs";
+import { resolveRealInVolume } from "./fs/list";
 import { registerIpc } from "./ipc";
 import { createPlaybackService } from "./media/playback";
 import { installMediaProtocol } from "./media/protocol";
 import { createThumbnailService } from "./media/thumbnails";
 import { installMenu } from "./menu";
-import { createFileOps } from "./ops";
+import { createFileOps, type FileOps } from "./ops";
 import { Journal } from "./ops/journal";
 import {
   installAppProtocol,
@@ -19,7 +27,7 @@ import {
   resolveDevUrl,
   restrictPermissions,
 } from "./security";
-import { runSmoke, smokeOutDir } from "./smoke";
+import { runSmoke, smokeOutDir, smokeTwelveLabs } from "./smoke";
 import { createUpdateService } from "./updater";
 import { createVolumeService } from "./volumes";
 import { createMainWindow } from "./window";
@@ -88,11 +96,71 @@ if (!app.requestSingleInstanceLock()) {
     void playback.prune();
     app.on("before-quit", () => playback.stop());
 
-    const ops = createFileOps({
+    // The catalog is a cache: if it can't be opened, indexing still works, without it.
+    let catalog: Catalog | null = null;
+    try {
+      catalog = openCatalog(path.join(app.getPath("userData"), "catalog.db"));
+    } catch (e) {
+      console.warn("The catalog couldn't be opened:", e instanceof Error ? e.message : e);
+    }
+    app.on("will-quit", () => catalog?.close());
+
+    // Content search (Twelve Labs). On only in a copy built with the key. The self-check
+    // never uses the key or the network: it talks to a pretend Twelve Labs with canned
+    // answers. The record of what was sent is not a cache: if it can't be opened it is
+    // left alone and content search stays off.
+    const pretend = smokeOut ? smokeTwelveLabs() : null;
+    const smokeConfirms: string[] = [];
+    const contentKey = pretend ? "self-check" : builtInKey();
+    let contentStore: ContentStore | null = null;
+    if (contentKey !== null && catalog !== null) {
+      try {
+        contentStore = openContentStore(path.join(app.getPath("userData"), "content.db"));
+      } catch (e) {
+        console.warn("Content search is off:", e instanceof Error ? e.message : e);
+      }
+    }
+    const content = createContentService({
+      platform: process.platform,
+      api:
+        contentKey !== null && contentStore !== null
+          ? createTwelveLabs({
+              key: contentKey,
+              audit: createAuditLog(path.join(app.getPath("userData"), "ai-audit.jsonl")),
+              ...(pretend ? { fetch: pretend.fetch } : {}),
+            })
+          : null,
+      store: contentStore,
+      catalog,
+      resolve: async (ref) => {
+        await volumes.list();
+        const volume = volumes.find(ref.volumeId);
+        if (!volume) throw new SourceError("offline", "This drive is no longer connected");
+        return { abs: await resolveRealInVolume(volume.mountPath, ref.path) };
+      },
+      indexed: () => ops.listIndexedFolders(),
+      inspect: inspectClip,
+      makeCopy: makeContentCopy,
+      tempDir: path.join(app.getPath("userData"), "content-tmp"),
+      ...(pretend ? { pollMs: 200 } : {}),
+    });
+    app.on("before-quit", () => content.stop());
+    app.on("will-quit", () => contentStore?.close());
+
+    const ops: FileOps = createFileOps({
       platform: process.platform,
       volumes,
+      catalog,
+      content,
       journal: new Journal(path.join(app.getPath("userData"), "journal.jsonl")),
+      scriptsFile: path.join(app.getPath("userData"), "scripts.json"),
+      indexFile: path.join(app.getPath("userData"), "indexed.json"),
       confirm: async ({ message, detail, accept, danger }) => {
+        if (pretend) {
+          // The self-check can't press a button in a system box: it notes the question and agrees.
+          smokeConfirms.push(message);
+          return true;
+        }
         const options = {
           type: (danger ? "warning" : "question") as "warning" | "question",
           message,
@@ -167,16 +235,36 @@ if (!app.requestSingleInstanceLock()) {
           });
         }),
     });
+    // Pick up where indexing left off: only the folders the person switched it on for.
+    void ops.resumeIndexing();
+    void content.resume();
     registerIpc({
       volumes,
       favorites,
       menu,
       ops,
+      content,
       playback,
       dragIcon,
       isAppUrl: (url) => isAppUrl(url, devUrl),
+      chooseFolder: async () => {
+        const options = {
+          title: "Choose where the new folder goes",
+          buttonLabel: "Choose",
+          properties: ["openDirectory" as const, "createDirectory" as const],
+        };
+        const win = mainWindow;
+        const chosen = await (win
+          ? dialog.showOpenDialog(win, options)
+          : dialog.showOpenDialog(options));
+        return chosen.canceled ? null : (chosen.filePaths[0] ?? null);
+      },
     });
-    services = { volumes, updates };
+    services = {
+      volumes,
+      updates,
+      content: { calls: pretend?.calls ?? [], confirms: smokeConfirms },
+    };
     volumes.onChange(() => {
       for (const win of BrowserWindow.getAllWindows()) {
         win.webContents.send(IPC_CHANNELS.volumesChanged);

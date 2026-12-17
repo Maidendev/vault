@@ -7,9 +7,17 @@ import {
   playOptionsSchema,
   playbackPlanSchema,
 } from "./listing";
+import { CONTENT_CONTROLS, contentEstimateSchema, contentStatusSchema } from "./content";
+import { INDEXING_ACTIONS, indexedFoldersSchema } from "./indexing";
 import { journalEntrySchema } from "./journal";
 import { mediaInfoSchema } from "./media";
 import { renamePlanRowSchema, renamePlanSchema, renameRuleSchema } from "./rename";
+import {
+  MAX_SORT_ITEMS,
+  sceneFolderPlanSchema,
+  sceneSortPlanSchema,
+  scriptAttachmentsSchema,
+} from "./script";
 import { searchQuerySchema } from "./search";
 import { sequenceInfoSchema } from "./sequence";
 import { volumeSchema } from "./volume";
@@ -69,6 +77,34 @@ export const IPC_CHANNELS = {
   transferProgress: "vault:transferProgress",
   /** Renderer → main, no reply: pause, resume or cancel the running transfer. */
   transferControl: "vault:transferControl",
+  /** Copy or move items into a new folder, after the person confirms. */
+  collect: "vault:collect",
+  /** Let the person pick a folder in the system's own dialog. */
+  chooseFolder: "vault:chooseFolder",
+  /** The scripts attached to folders. */
+  scriptAttachments: "vault:scriptAttachments",
+  /** Stop treating a folder as a script's scene folder. Changes nothing on the drive. */
+  detachScript: "vault:detachScript",
+  /** Read a script and work out one folder per scene. Changes nothing. */
+  planSceneFolders: "vault:planSceneFolders",
+  /** Make the scene folders of a plan the person has seen, and attach the script. */
+  applySceneFolders: "vault:applySceneFolders",
+  /** Work out which scene folder each shot belongs in. Changes nothing. */
+  planSceneSort: "vault:planSceneSort",
+  /** Move the shots the person approved into their scene folders. */
+  applySceneSort: "vault:applySceneSort",
+  /** The folders and drives Indexing is switched on for, and how each is doing. */
+  indexedFolders: "vault:indexedFolders",
+  /** Switch Indexing on, pause it, or stop it for one folder or drive. Touches no files. */
+  setIndexing: "vault:setIndexing",
+  /** Content search: is it part of this copy, and how sending is going. */
+  contentStatus: "vault:contentStatus",
+  /** What sending a folder's clips to Twelve Labs would mean. Sends nothing. */
+  contentEstimate: "vault:contentEstimate",
+  /** The person read the estimate and pressed Send. */
+  contentSend: "vault:contentSend",
+  /** Pause or resume sending, or try the failed clips again. */
+  contentControl: "vault:contentControl",
 } as const;
 
 export const SOURCE_ERROR_CODES = [
@@ -175,6 +211,110 @@ export const transferResponseSchema = z.object({
   /** Items that were completely copied or moved. */
   count: z.number().int().min(0),
 });
+
+// Collect: gather items (search results, a selection) into one new folder. The page names
+// the folder and the place; the main process checks both, lists what will happen and asks.
+/** As many as a search can return. */
+export const MAX_COLLECT_ITEMS = 1000;
+export const collectRequestSchema = z.object({
+  refs: z.array(entryRefSchema).min(1).max(MAX_COLLECT_ITEMS),
+  /** The folder the new folder is made in. */
+  parent: entryRefSchema,
+  /** The new folder's name. If it is taken, "_2" is added. */
+  name: z.string().min(1).max(200),
+  mode: z.enum(TRANSFER_MODES),
+});
+export type CollectRequest = z.infer<typeof collectRequestSchema>;
+export const collectResponseSchema = z.object({
+  status: z.enum(["done", "cancelled"]),
+  /** Items that were completely copied or moved. */
+  count: z.number().int().min(0),
+  /** The folder that was made; null when the person said no. */
+  folder: entryRefSchema.nullable(),
+});
+export type CollectResponse = z.infer<typeof collectResponseSchema>;
+
+/** A folder picked in the system's dialog: where it is, and its full path to show. */
+export const chosenFolderSchema = z.object({
+  ref: entryRefSchema,
+  label: z.string().max(4096),
+});
+export type ChosenFolder = z.infer<typeof chosenFolderSchema>;
+export const chooseFolderResponseSchema = chosenFolderSchema.nullable();
+
+// Scripts and scene folders. Two plans, each read by the person before anything changes:
+// one folder per scene, then which scene folder each shot goes into. The main process
+// works both plans out again when asked to carry them out, and refuses one that has gone stale.
+export const planSceneFoldersRequestSchema = z.object({
+  script: entryRefSchema,
+  /** The folder the scene folders go into. */
+  parent: entryRefSchema,
+  template: z.string().max(200),
+});
+export const planSceneFoldersResponseSchema = z.object({
+  title: z.string().max(300).nullable(),
+  sceneCount: z.number().int().min(0),
+  warnings: z.array(z.string().max(300)).max(20),
+  plan: sceneFolderPlanSchema,
+});
+export type SceneFoldersPreview = z.infer<typeof planSceneFoldersResponseSchema>;
+
+export const applySceneFoldersRequestSchema = z.object({
+  script: entryRefSchema,
+  template: z.string().min(1).max(200),
+  plan: sceneFolderPlanSchema,
+});
+export const applySceneFoldersResponseSchema = z.object({
+  created: z.number().int().min(0),
+  /** Scene folders that were already there and are used as they are. */
+  existing: z.number().int().min(0),
+});
+export type SceneFoldersResult = z.infer<typeof applySceneFoldersResponseSchema>;
+
+export const planSceneSortRequestSchema = z.object({
+  /** A folder with a script attached. */
+  parent: entryRefSchema,
+  /** The items to sort; null = every file directly in `parent`. */
+  refs: z.array(entryRefSchema).min(1).max(MAX_SORT_ITEMS).nullable(),
+});
+export const planSceneSortResponseSchema = sceneSortPlanSchema.extend({
+  /** Scenes of the script that have no folder yet, so nothing can be sorted into them. */
+  missingFolders: z.number().int().min(0),
+});
+export type SceneSortPreview = z.infer<typeof planSceneSortResponseSchema>;
+
+export const applySceneSortRequestSchema = z.object({
+  parent: entryRefSchema,
+  /** The rows the person left ticked. */
+  moves: z
+    .array(z.object({ item: entryRefSchema, folder: z.string().min(1).max(255) }))
+    .min(1)
+    .max(MAX_SORT_ITEMS),
+});
+export const applySceneSortResponseSchema = z.object({
+  moved: z.number().int().min(0),
+  /** Items that got "_2" because their name was taken in the scene folder. */
+  renamed: z.number().int().min(0),
+});
+export type SceneSortResult = z.infer<typeof applySceneSortResponseSchema>;
+
+export const scriptAttachmentsResponseSchema = scriptAttachmentsSchema;
+/** The folder to detach the script from. */
+export const detachScriptRequestSchema = entryRefSchema;
+
+export const indexedFoldersResponseSchema = indexedFoldersSchema;
+export const setIndexingRequestSchema = z.object({
+  folder: entryRefSchema,
+  action: z.enum(INDEXING_ACTIONS),
+});
+/** The whole list as it is after the change. */
+export const setIndexingResponseSchema = indexedFoldersSchema;
+
+export const contentStatusResponseSchema = contentStatusSchema;
+export const contentFolderRequestSchema = z.object({ folder: entryRefSchema });
+export const contentEstimateResponseSchema = contentEstimateSchema;
+export const contentSendResponseSchema = z.object({ queued: z.number().int().min(0) });
+export const contentControlRequestSchema = z.object({ action: z.enum(CONTENT_CONTROLS) });
 
 export const trashItemsRequestSchema = z.object({
   refs: z.array(entryRefSchema).min(1).max(MAX_ITEMS_PER_ACTION),

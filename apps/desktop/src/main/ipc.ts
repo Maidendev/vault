@@ -12,8 +12,29 @@ import {
   buildMediaUrl,
   isFrameName,
   kindForName,
+  chooseFolderResponseSchema,
+  collectRequestSchema,
+  collectResponseSchema,
   compressRequestSchema,
   compressResponseSchema,
+  applySceneFoldersRequestSchema,
+  applySceneFoldersResponseSchema,
+  applySceneSortRequestSchema,
+  applySceneSortResponseSchema,
+  detachScriptRequestSchema,
+  contentControlRequestSchema,
+  contentEstimateResponseSchema,
+  contentFolderRequestSchema,
+  contentSendResponseSchema,
+  contentStatusResponseSchema,
+  indexedFoldersResponseSchema,
+  setIndexingRequestSchema,
+  setIndexingResponseSchema,
+  planSceneFoldersRequestSchema,
+  planSceneFoldersResponseSchema,
+  planSceneSortRequestSchema,
+  planSceneSortResponseSchema,
+  scriptAttachmentsResponseSchema,
   copyInRequestSchema,
   copyInResponseSchema,
   transferControlSchema,
@@ -53,8 +74,10 @@ import {
 } from "electron";
 import fs from "node:fs/promises";
 import type { z } from "zod";
+import type { ContentService } from "./content/service";
 import type { FavoritesFileStore } from "./favorites";
 import { listDirectory, resolveRealInVolume } from "./fs/list";
+import { locateAbsolutePath } from "./fs/locate";
 import { DEFAULT_SEARCH_OPTIONS, searchDirectory } from "./fs/search";
 import { readMediaInfo } from "./media/details";
 import type { PlaybackService } from "./media/playback";
@@ -78,11 +101,14 @@ interface IpcDeps {
   favorites: FavoritesFileStore;
   menu: MenuController;
   ops: FileOps;
+  content: ContentService;
   playback: PlaybackService;
   /** The small picture shown under the pointer while files are dragged out. */
   dragIcon: (absPath: string) => Promise<NativeImage>;
   /** Is this URL the app's own page? */
   isAppUrl: (url: string) => boolean;
+  /** The system's folder picker; the chosen folder's full path, or null if the person cancelled. */
+  chooseFolder: () => Promise<string | null>;
 }
 
 export function registerIpc({
@@ -90,9 +116,11 @@ export function registerIpc({
   favorites,
   menu,
   ops,
+  content,
   playback,
   dragIcon,
   isAppUrl,
+  chooseFolder,
 }: IpcDeps): void {
   /** Only the app's own top-level page may call in. */
   const trusted = (event: IpcMainInvokeEvent | IpcMainEvent): boolean => {
@@ -304,6 +332,98 @@ export function registerIpc({
   );
   handle(IPC_CHANNELS.trashItems, trashItemsRequestSchema, trashItemsResponseSchema, ({ refs }) =>
     ops.trashItems(refs),
+  );
+  // Collect: items into a new folder, in a place the person chose. The folder picker is the
+  // system's own; what comes back to the page is a reference on a connected drive, never
+  // a bare path, and a folder outside every drive Vault can see is refused.
+  handle(
+    IPC_CHANNELS.collect,
+    collectRequestSchema,
+    collectResponseSchema,
+    ({ refs, parent, name, mode }) => ops.collect(refs, parent, name, mode),
+  );
+  handle(IPC_CHANNELS.chooseFolder, null, chooseFolderResponseSchema, async () => {
+    const picked = await chooseFolder();
+    if (picked === null) return null;
+    const place = locateAbsolutePath(await volumes.list(), picked);
+    if (!place) {
+      throw new SourceError("invalid", "That folder isn't on a drive Maiden Vault can see");
+    }
+    return {
+      ref: { sourceId: LOCAL_SOURCE_ID, volumeId: place.volumeId, path: place.path },
+      label: picked,
+    };
+  });
+  // Indexing: which folders Vault keeps track of. Switching it on or off touches no files.
+  handle(IPC_CHANNELS.indexedFolders, null, indexedFoldersResponseSchema, () =>
+    ops.listIndexedFolders(),
+  );
+  handle(
+    IPC_CHANNELS.setIndexing,
+    setIndexingRequestSchema,
+    setIndexingResponseSchema,
+    ({ folder, action }) => ops.setIndexing(folder, action),
+  );
+  // Content search (Twelve Labs). The key never crosses this bridge: the page is told
+  // counts and states, and asks for an estimate or a send by folder.
+  handle(IPC_CHANNELS.contentStatus, null, contentStatusResponseSchema, async () =>
+    content.status(),
+  );
+  handle(
+    IPC_CHANNELS.contentEstimate,
+    contentFolderRequestSchema,
+    contentEstimateResponseSchema,
+    ({ folder }) => content.estimate(folder),
+  );
+  handle(
+    IPC_CHANNELS.contentSend,
+    contentFolderRequestSchema,
+    contentSendResponseSchema,
+    ({ folder }) => content.send(folder),
+  );
+  handle(
+    IPC_CHANNELS.contentControl,
+    contentControlRequestSchema,
+    contentStatusResponseSchema,
+    async ({ action }) => content.control(action),
+  );
+  // Scripts and scene folders. The plans are read in the page; carrying one out works it
+  // out again here and refuses a plan that no longer matches the disk.
+  handle(IPC_CHANNELS.scriptAttachments, null, scriptAttachmentsResponseSchema, () =>
+    ops.listScriptAttachments(),
+  );
+  handle(
+    IPC_CHANNELS.detachScript,
+    detachScriptRequestSchema,
+    entryActionResponseSchema,
+    async (folder) => {
+      await ops.detachScript(folder);
+      return true as const;
+    },
+  );
+  handle(
+    IPC_CHANNELS.planSceneFolders,
+    planSceneFoldersRequestSchema,
+    planSceneFoldersResponseSchema,
+    ({ script, parent, template }) => ops.planSceneFolders(script, parent, template),
+  );
+  handle(
+    IPC_CHANNELS.applySceneFolders,
+    applySceneFoldersRequestSchema,
+    applySceneFoldersResponseSchema,
+    ({ script, template, plan }) => ops.applySceneFolders(script, template, plan),
+  );
+  handle(
+    IPC_CHANNELS.planSceneSort,
+    planSceneSortRequestSchema,
+    planSceneSortResponseSchema,
+    ({ parent, refs }) => ops.planSceneSort(parent, refs),
+  );
+  handle(
+    IPC_CHANNELS.applySceneSort,
+    applySceneSortRequestSchema,
+    applySceneSortResponseSchema,
+    ({ parent, moves }) => ops.applySceneSort(parent, moves),
   );
   ipcMain.on(IPC_CHANNELS.transferControl, (event, raw: unknown) => {
     if (!trusted(event)) return;

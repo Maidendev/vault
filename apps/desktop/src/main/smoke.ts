@@ -1,9 +1,11 @@
 import { IPC_CHANNELS, type UpdateCheckResult } from "@maiden-vault/core";
 import { Menu, app, type BrowserWindow, type MenuItem } from "electron";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { locateAbsolutePath } from "./fs/locate";
+import { ffmpegBinary } from "./media/ffmpeg";
 import type { UpdateService } from "./updater";
 import type { VolumeService } from "./volumes";
 
@@ -83,6 +85,28 @@ interface SmokeResult {
     treeOpened: string;
     topBarButtons: string[];
   };
+  /** A script's scene folders made through the dialog, then two shots sorted into them. */
+  scenes: {
+    scriptMenu: string[];
+    folderRows: string[];
+    foldersOnDisk: string[];
+    sortRows: string[];
+    sortedOnDisk: string[];
+  };
+  /** A folder's right-click ▸ Indexing submenu: before it is on, while on, and after Stop. */
+  indexing: { before: string[]; on: string[]; afterStop: string[] };
+  /**
+   * Content search, against a pretend Twelve Labs (canned answers, no network): one real
+   * clip made with ffmpeg, the estimate it gets, sending it, and its removal on Stop.
+   */
+  content: {
+    clipMade: boolean;
+    facts: string[];
+    sendLabel: string;
+    summary: string;
+    calls: string[];
+    confirms: string[];
+  };
   /**
    * Only filled when VAULT_SMOKE_PLAYBACK names a clip the window can't decode as it is
    * (ProRes, DNxHR, MXF, HEVC) and/or VAULT_SMOKE_SEQUENCE names one frame of an image sequence.
@@ -135,10 +159,43 @@ export function smokeOutDir(): string | null {
   return app.isPackaged ? null : (process.env.VAULT_SMOKE_OUT ?? null);
 }
 
+/**
+ * A pretend Twelve Labs for the self-check: canned answers, and no network. The
+ * self-check never has the real key and never calls the real service.
+ */
+export function smokeTwelveLabs(): { fetch: typeof globalThis.fetch; calls: string[] } {
+  const calls: string[] = [];
+  let assets = 0;
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  return {
+    calls,
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      const route = url.pathname.slice("/v1.3".length);
+      calls.push(`${method} ${route}`);
+      if (method === "POST" && route === "/indexes") return answer(201, { _id: "smokeindex" });
+      if (method === "POST" && route === "/assets") {
+        assets += 1;
+        return answer(201, { _id: `smokeasset${assets}`, status: "processing" });
+      }
+      if (method === "POST") return answer(202, { _id: "smokeindexed" });
+      if (method === "DELETE") return answer(200, {});
+      const last = route.split("/").pop() ?? "x";
+      return answer(200, { _id: last, status: "ready" });
+    },
+  };
+}
+
 export function runSmoke(
   win: BrowserWindow,
   outDir: string,
-  services: { volumes: VolumeService; updates: UpdateService },
+  services: {
+    volumes: VolumeService;
+    updates: UpdateService;
+    /** What the pretend Twelve Labs was asked, and what the person would have been asked. */
+    content: { calls: string[]; confirms: string[] };
+  },
 ): void {
   const result: SmokeResult = {
     menuBar: { top: [], help: [], view: [] },
@@ -170,6 +227,9 @@ export function runSmoke(
       treeOpened: "",
       topBarButtons: [],
     },
+    scenes: { scriptMenu: [], folderRows: [], foldersOnDisk: [], sortRows: [], sortedOnDisk: [] },
+    indexing: { before: [], on: [], afterStop: [] },
+    content: { clipMade: false, facts: [], sendLabel: "", summary: "", calls: [], confirms: [] },
     playback: { clip: null, sequence: null },
     fileOps: {
       fileMenu: [],
@@ -872,6 +932,192 @@ export function runSmoke(
       result.multi.topBarButtons = await js(
         `Array.from(document.querySelectorAll('header button')).map((b) => (b.textContent ?? '').trim()).filter(Boolean)`,
       );
+
+      // ----- A script: its scene folders, then shots sorted into them -----
+      const shoot = path.join(scratch, "Shoot");
+      await fs.mkdir(shoot);
+      await fs.writeFile(
+        path.join(shoot, "harbor.fountain"),
+        [
+          "Title: Harbor Lights",
+          "",
+          "INT. OFFICE - DAY #1#",
+          "",
+          "Mara reads the ledger.",
+          "",
+          "EXT. PIER - NIGHT #2#",
+          "",
+          "The boats knock together.",
+          "",
+        ].join(String.fromCharCode(10)),
+      );
+      await fs.writeFile(path.join(shoot, "HL_Sc001_T01.mov"), "x");
+      await fs.writeFile(path.join(shoot, "2-1.mov"), "x");
+      await fs.writeFile(path.join(shoot, "A003_C012.mov"), "x");
+      win.webContents.send(IPC_CHANNELS.menuCommand, {
+        id: "openLocation",
+        volumeId: here.volumeId,
+        path: `${here.path}/Shoot`,
+      });
+      await until<boolean>(
+        "the script to be listed",
+        `Boolean(document.querySelector('[data-entry-name="harbor.fountain"]'))`,
+        Boolean,
+      );
+      await rightClick("harbor.fountain");
+      result.scenes.scriptMenu = await until<string[]>(
+        "the script's right-click menu",
+        ROOT_LABELS,
+        (labels) => labels.length > 0,
+      );
+      await js(
+        `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.startsWith('Make Scene Folders')).click()`,
+      );
+      result.scenes.folderRows = await until<string[]>(
+        "the scene folder list",
+        `Array.from(document.querySelectorAll('[data-scene-folders-rows] li')).map((li) => li.textContent)`,
+        (rows) => rows.length === 2 && rows.every((row) => row?.endsWith("New")),
+      );
+      await until<boolean>(
+        "Create to be ready",
+        `(() => { const b = document.querySelector('[data-scene-folders-confirm]'); return Boolean(b) && !b.disabled; })()`,
+        Boolean,
+      );
+      await shot("15-scene-folders.png");
+      await js(`document.querySelector('[data-scene-folders-confirm]').click()`);
+      await until<boolean>(
+        "the scene folders dialog to close",
+        `!document.querySelector('[role="dialog"]')`,
+        Boolean,
+      );
+      result.scenes.foldersOnDisk = (await fs.readdir(shoot, { withFileTypes: true }))
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort();
+
+      // The folder now has a script attached: its header offers to sort the loose files.
+      await until<boolean>(
+        "the sort button",
+        `Boolean(document.querySelector('[data-scene-sort-open]'))`,
+        Boolean,
+      );
+      await js(`document.querySelector('[data-scene-sort-open]').click()`);
+      result.scenes.sortRows = await until<string[]>(
+        "the sorting list",
+        `Array.from(document.querySelectorAll('[data-scene-sort-rows] label')).map((el) => el.textContent)`,
+        (rows) => rows.length === 2,
+      );
+      await until<boolean>(
+        "Move to be ready",
+        `(() => { const b = document.querySelector('[data-scene-sort-confirm]'); return Boolean(b) && !b.disabled; })()`,
+        Boolean,
+      );
+      await shot("16-scene-sort.png");
+      await js(`document.querySelector('[data-scene-sort-confirm]').click()`);
+      await until<boolean>(
+        "the sorting dialog to close",
+        `!document.querySelector('[role="dialog"]')`,
+        Boolean,
+      );
+      for (const folder of result.scenes.foldersOnDisk) {
+        for (const name of await fs.readdir(path.join(shoot, folder))) {
+          result.scenes.sortedOnDisk.push(`${folder}/${name}`);
+        }
+      }
+      result.scenes.sortedOnDisk.push(
+        ...(await fs.readdir(shoot)).filter((n) => n.endsWith(".mov")).map((n) => `(loose) ${n}`),
+      );
+
+      // Indexing: off until asked for, and switched on from a folder's right-click menu.
+      const indexedName = result.scenes.foldersOnDisk[0] ?? "";
+      // One real clip (six seconds of test pattern) for content search to look at.
+      result.content.clipMade = await new Promise<boolean>((resolve) => {
+        const binary = ffmpegBinary();
+        if (!binary) return resolve(false);
+        execFile(
+          binary,
+          [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=6:size=640x360:rate=24",
+            "-pix_fmt",
+            "yuv420p",
+            "-y",
+            path.join(shoot, indexedName, "content_check.mp4"),
+          ],
+          { windowsHide: true, timeout: 30_000 },
+          (error) => resolve(!error),
+        );
+      });
+      const ALL_LABELS = `Array.from(document.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent)`;
+      const clickItem = (label: string) =>
+        js(
+          `Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent === ${JSON.stringify(label)}).click()`,
+        );
+      const indexingMenu = async (wanted: string): Promise<string[]> => {
+        await rightClick(indexedName);
+        const rootLabels = await until<string[]>("the folder's menu", ROOT_LABELS, (labels) =>
+          labels.includes("Indexing"),
+        );
+        await clickItem("Indexing");
+        const all = await until<string[]>("the Indexing submenu", ALL_LABELS, (labels) =>
+          labels.includes(wanted),
+        );
+        return all.filter((label) => !rootLabels.includes(label));
+      };
+      result.indexing.before = await indexingMenu("Index This Folder");
+      await clickItem("Index This Folder");
+      await sleep(400);
+      result.indexing.on = await indexingMenu("Stop Indexing");
+      await shot("17-indexing.png");
+
+      // Content search: the estimate, Send, and the clip becoming searchable.
+      await clickItem("Send Clips for Content Search…");
+      await until<boolean>(
+        "the estimate to be ready",
+        `(() => { const b = document.querySelector("[data-content-send]"); return Boolean(b) && !b.disabled; })()`,
+        Boolean,
+      );
+      result.content.facts = await js<string[]>(
+        `Array.from(document.querySelectorAll("[data-content-facts] dd.font-mono")).map((el) => el.textContent)`,
+      );
+      result.content.sendLabel = await js<string>(
+        `document.querySelector("[data-content-send]").textContent.trim()`,
+      );
+      await shot("18-content-estimate.png");
+      await js(`document.querySelector("[data-content-send]").click()`);
+      await until<boolean>(
+        "the estimate to close",
+        `!document.querySelector("[data-content-dialog]")`,
+        Boolean,
+      );
+      let menuOpen = false;
+      for (let tries = 0; tries < 40 && !menuOpen; tries += 1) {
+        const labels = await indexingMenu("Stop Indexing");
+        result.content.summary = labels.find((l) => l.startsWith("Content search:")) ?? "";
+        if (result.content.summary.includes("1 ready")) {
+          menuOpen = true;
+          await shot("19-content-sent.png");
+        } else {
+          await closeMenu();
+          await sleep(500);
+        }
+      }
+      if (!menuOpen) await indexingMenu("Stop Indexing");
+      await clickItem("Stop Indexing");
+      for (let tries = 0; tries < 20; tries += 1) {
+        if (services.content.calls.some((c) => c.startsWith("DELETE"))) break;
+        await sleep(250);
+      }
+      result.content.calls = [...services.content.calls];
+      result.content.confirms = [...services.content.confirms];
+      await sleep(400);
+      result.indexing.afterStop = await indexingMenu("Index This Folder");
+      await closeMenu();
     } finally {
       await fs.rm(scratch, { recursive: true, force: true });
     }

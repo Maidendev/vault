@@ -91,6 +91,48 @@ renders the same shell.
 
 ---
 
+## Phase 3A — Find by content, collect, scene folders (added 16 Dec 2026)
+
+Asked for on 16 Dec 2026. Slices 1 and 2 need nothing else and can be built now. Slices 3 to
+6 need the SQLite catalog and fingerprints (Phase 1 and Phase 3 items still open) and the
+decisions listed under "Open" in Progress.
+
+**Build, in this order**
+1. Script reader and scene rules in `packages/core` (Fountain, Final Draft; folder names;
+   scene from file name, Scene field, or dialogue).
+2. Collect into a folder: from search results or a selection, a new folder in a place the
+   person chooses, copy or move, plan → approve → journal → progress → undo.
+3. Attach a script to a folder; scene-folder plan → approve → journal → create → undo;
+   sort-into-scenes plan with reasons → approve → journal → move → undo.
+4. Indexed folders and the catalog: right-click a folder or drive ▸ Indexing switches it on
+   for that folder only (state, Pause, Stop Indexing, a badge); a background crawl of indexed
+   folders and nothing else; fingerprints. (Phase 1's catalog and indexer, pulled forward and
+   limited to indexed folders.)
+5. Twelve Labs, called from the main process with Maiden's key built into the installer
+   (decided 17 Dec 2026, see INTEGRATIONS.md section 4; no sign-in, server or metering): the
+   key injected at release from a GitHub secret, content search off in a build without it;
+   then the estimate screen (clips, hours, upload size, monthly
+   cost, what is sent and where), the copy → upload → index queue, the audit log, removal
+   when a file is taken out of the content folders.
+6. "Inside clips" search mode with moments; play from the moment; content and transcript
+   evidence feeding the scene sort.
+
+**Checks**
+- Tests (no network, fixtures only): script reading on Fountain and `.fdx` fixtures; folder
+  names legal on Windows and macOS; scene matching; Twelve Labs answers parsed from saved
+  JSON, including refusals (`video_resolution_too_low`, `too_many_requests`); seconds to
+  frames at 23.976; the audit log never holds the search text or the key.
+- Collect 200 search results into a new folder on another drive, then undo: nothing
+  replaced, every copy gone to the trash, originals untouched.
+- A 90-scene script makes 90 folders; run again makes none; undo removes only empty ones.
+- A file renamed after indexing is still found by content and is not uploaded again.
+- With no folder indexed, or with content search off, nothing leaves the computer (checked by a test
+  that fails on any network call).
+- On real footage: 20 clips indexed, five plain-language searches judged by a person; record
+  the upload size per hour and the real cost in Progress.
+
+---
+
 ## Phase 4 — Review and QC (desktop)
 
 **Build**
@@ -525,3 +567,233 @@ Update this list at the end of every session.
   - **Not built:** dragging items from one folder onto another inside the app (use Cut and
     Paste); a permanent "delete for good" (against the project rule, so not added without a
     decision); several transfers at once; resuming a cancelled copy.
+- 2026-12-16 — **Phase 3A planned; slice 1 (script reader and scene rules) built** (same
+  branch; not committed). Asked for: Twelve Labs search inside clips over chosen content
+  folders, collecting search results into a new folder, and scene folders made from a script.
+  - **Planned:** Phase 3A above; INTEGRATIONS.md section 4 (Twelve Labs calls, limits, prices
+    and privacy terms as read on 16 Dec 2026); PRODUCT_SPEC.md 5a; DATA_MODEL.md "Scripts and
+    scenes"; ARCHITECTURE.md modules `content` and `script`.
+  - **Built (core only, nothing on screen yet):** `schemas/script.ts`; `script/parse.ts`
+    (Fountain and Final Draft `.fdx` into scenes with number, heading, setting, location, time
+    of day, summary, characters, dialogue); `script/scenes.ts` (folder names from a pattern,
+    default `{number:3} {heading}`; the folder plan, which reuses folders that exist; scene
+    from the Scene field, from a file name such as `Sc014_T03` or slate `14A-3`, or from what
+    is said compared with the script's dialogue; the sort plan with a reason per row).
+  - **Checked:** typecheck, lint, format; 27 test files pass (`script.test.ts` is new).
+  - **Not checked:** a `.fdx` saved by Final Draft itself (the reader follows the published
+    layout and a hand-made fixture; VERIFY); a real feature-length script; the dialogue
+    matcher on real transcripts (its thresholds are a first guess).
+  - **Not built:** everything on screen and on disk: collect into a folder (slice 2),
+    attaching a script and making or filling scene folders (slice 3), the catalog (slice 4),
+    all of Twelve Labs (slices 5 and 6). No call has been made to Twelve Labs.
+  - **Open (decisions needed before slice 5):** (1) is it acceptable to upload small copies
+    of footage to Twelve Labs, given the self-serve terms allow training unless the account
+    opts out and no TPN listing was found; (2) whose key: the customer's own Twelve Labs key,
+    or a Maiden-held key through Maiden's server; (3) PDF scripts need a PDF library (a new
+    dependency); (4) whether indexing really costs nothing beyond storage (ask Twelve Labs).
+- 2026-12-16 — **Phase 3A slice 2 built: Collect into a new folder** (same branch; not
+  committed). Also decided the same day: content search ships in every version but is
+  switched on per folder (right-click ▸ Indexing), never for the whole computer; written into
+  PRODUCT_SPEC.md 5a, INTEGRATIONS.md section 4 and slice 4 above.
+  - **Built:** right-click a file, a folder or a selection ▸ **Collect into a New Folder…**,
+    and a **Collect all N matches…** button beside a search's results (it collects the
+    selected ones when some are selected). A dialog asks the folder's name (the search words
+    to start with), where it goes (the open folder, or Choose… for the system's folder
+    picker; a folder outside every connected drive is refused), and copy (the default) or
+    move, and lists the items. The main process then shows the usual confirmation with sizes
+    and any `_2` names, and only after that makes the folder and runs the normal copy or move
+    with the progress card. A folder name that is taken gets `_2`: nothing is merged into an
+    existing folder. Up to 1k items.
+  - **Journal and undo:** the new folder has its own `create` entry (fingerprint `dir`),
+    written before it is made, then the copy or move as before. File ▸ Undo takes the copies
+    or the move back first; a second Undo moves the folder to the Recycle Bin / Trash, but
+    only while it is empty. A folder a person has since put things in is left alone.
+  - **Contracts:** channels `vault:collect` and `vault:chooseFolder`; `collectRequestSchema`,
+    `collectResponseSchema`, `chosenFolderSchema`; `VaultHost.collect` and `.chooseFolder`;
+    `TransferOps.transfer` takes `{ newFolder }`; `planCopy` treats a destination that
+    doesn't exist yet as empty.
+  - **Checked:** typecheck, lint, format; 28 test files pass (`collect.test.ts` is new:
+    declining makes nothing and journals nothing; three results from two folders with a
+    shared name into a new folder on another drive; a taken name gets `_2`; undo in both
+    steps; an occupied folder is kept; a same-drive move and its undo; eight bad names, a
+    file as the destination, a folder into itself and a read-only drive are refused with
+    nothing changed). `npm run smoke:desktop` passes with zero console errors and shows the
+    menu item on a file, a folder and a selection.
+  - **Not checked:** the dialog itself and the search button in the real window (the
+    self-check doesn't open them yet); the system folder picker; a real collect of hundreds
+    of large files between drives; Mac.
+  - **Not built:** "Add to a Collection" (pointing at files without copying) in the same
+    dialog: collections are Phase 3. A search result that is a folder is collected whole.
+- 2026-12-16 — **Phase 3A slice 3 built: scene folders from a script, and sorting shots
+  into them** (same branch; not committed). Two decisions the same day, written into
+  INTEGRATIONS.md section 4 and slice 5 above: the Twelve Labs key is **Maiden-held**, on
+  Maiden's server only, so Vault never has it and slices 5 and 6 need a Maiden sign-in and
+  server endpoints first; and uploading small copies under Twelve Labs' current terms is
+  accepted for now.
+  - **Built, scene folders:** right-click a `.fountain` or `.fdx` file ▸ **Make Scene Folders
+    from This Script…**. A dialog asks where the folders go (the script's own folder, or
+    Choose…) and how they are named (a pattern, default `{number:3} {heading}`, with three
+    ready-made ones), and lists one row per scene: new, already there, or can't be made and
+    why. The list is the plan. **Create N folders** sends it back; the main process works it
+    out again and refuses if the script or the folder changed in between. Only folders are
+    made. Running it again makes none. The script is then attached to that folder.
+  - **Built, sorting:** a folder with a script attached shows **Sort into scene folders…**
+    in its header (it acts on the selected files when some are selected, and says so), and
+    **Sort Files into Scene Folders…** and **Detach Script** on its right-click menu. The
+    dialog lists each file, the scene folder it would move into, how sure Vault is (Sure,
+    Likely, Guess) and the reason in words; guesses start unticked. Files with no scene are
+    listed with why they stay. Only ticked rows move, each is checked against a fresh plan,
+    nothing is replaced (a taken name gets `_2`), links and folders are left alone. For now
+    the evidence is the file name (`Sc014_T03`, slate `14A-3`); the Scene field, transcripts
+    and Twelve Labs feed the same plan in slices 4 to 6.
+  - **Journal and undo:** one `create` entry for the folders and one `move` entry for the
+    shots, each written before the change. File ▸ Undo puts the shots back; a second Undo
+    moves the scene folders Vault made to the Recycle Bin / Trash, but only the ones still
+    empty, and says how many were left alone.
+  - **Contracts:** `scriptAttachmentSchema` and `scripts.json` (DATA_MODEL.md); six channels
+    (`vault:scriptAttachments`, `detachScript`, `planSceneFolders`, `applySceneFolders`,
+    `planSceneSort`, `applySceneSort`) with request and response schemas in `schemas/ipc.ts`;
+    the same six on `VaultHost`; `ops/scenes.ts`; `SceneFoldersDialog.tsx` and
+    `SceneSortDialog.tsx`.
+  - **Checked:** typecheck, lint, format; 29 test files pass (`scenes.test.ts` is new: a
+    non-script and a bad pattern are refused; planning makes nothing; a forged list and a
+    list gone stale are refused with nothing made or journaled; a read-only drive is refused;
+    two of three folders made when one exists; the attachment is saved and read back; a
+    second run makes none; the sort plan with evidence and confidence; a move the plan didn't
+    propose is refused; a taken name gets `_2` and the file already there is untouched; undo
+    in both steps; an occupied folder and one Vault didn't make are kept; detach). `npm run
+    smoke:desktop` passes with zero console errors and now drives both dialogs in the real
+    window: two scene folders made from a script, two shots sorted, one camera-named file
+    left where it was. That run found and fixed a fault: with the script itself selected, the
+    sort button offered nothing.
+  - **Not checked:** a `.fdx` saved by Final Draft itself (VERIFY, as in slice 1); a real
+    feature-length script and a real day of camera files; the Choose… folder picker inside
+    the scene dialog; undo from the menu in the real window; Mac.
+  - **Not built:** PDF scripts (needs a PDF library: a dependency to ask about); sorting
+    files that sit in subfolders (only loose files in the attached folder, or a selection);
+    renaming scene folders when the script is renumbered; a badge on folders that have a
+    script; the web app (desktop only).
+  - **Decided afterwards (16 Dec 2026):** one shared index, not one per indexed folder
+    (INTEGRATIONS.md section 4; read as one per Maiden account, to confirm).
+  - **Open:** whether indexing costs nothing beyond storage (ask Twelve Labs); where Maiden's
+    server piece for the Maiden-held key gets built, since it is outside this repo (options
+    given to Sean 16 Dec 2026: Supabase edge functions, Maiden's hosted server, a Cloudflare
+    Worker beside R2; no choice made yet).
+- 2026-12-17 — **Decision recorded; checks run again; nothing built.** Sean: everything runs
+  locally (no hosted server), there is no usage cap, and indexing starts only from
+  right-click ▸ Indexing. Written into INTEGRATIONS.md section 4. The hosted options above
+  are dropped, and so is per-account metering in slice 5.
+  - **Checked:** `npm test` 29 of 29 test files pass; `npm run smoke:desktop` passes with
+    zero console errors (first try hit a Dropbox lock on `dist/renderer/assets`; the retry
+    ran clean).
+  - **Open, blocks slices 5 and 6:** a Maiden-held key can't stay secret on a local-only
+    server. Choices put to Sean: each customer's own Twelve Labs key; one small hosted
+    endpoint for a Maiden-held key; or ship the key and accept it can be taken.
+  - **Settled later the same day:** Sean chose the built-in key. The Maiden Twelve Labs key
+    comes preloaded in the installer (injected at release from a GitHub secret, never in
+    git, main process only); customers never enter one; a paid and a free version come
+    later and will need a sign-in and a hosted check then. Details and damage control in
+    INTEGRATIONS.md section 4. Slice 5 is no longer blocked: it calls Twelve Labs from the
+    main process, with no Maiden sign-in, server endpoints or metering.
+- 2026-12-17 — **Phase 3A slice 4, first part built: right-click ▸ Indexing** (same branch;
+  not committed).
+  - **Built:** right-click a folder (in the Files area or the tree) or a drive (drives had
+    no right-click menu before) ▸ **Indexing** ▸ **Index This Folder** / **Index This
+    Drive**. Once on, the submenu shows what the last pass found (clips, files, size) with
+    **Pause Indexing** / **Resume Indexing** and **Stop Indexing**; a folder inside an
+    indexed one shows "Indexed as part of …" and can't be switched separately; indexing a
+    folder above indexed ones replaces them with one entry. Inside an indexed folder the
+    header shows an **Indexed** / **Indexing…** / **Indexing paused** chip. Nothing is
+    crawled until this is switched on, and then only that folder. A pass reads names and
+    sizes with `lstat`: no file is opened, no link followed, nothing changed. Passes start
+    again when the app opens.
+  - **Contracts:** `schemas/indexing.ts` (`indexedFolderSchema`, `indexed.json`,
+    `coveringIndex`); channels `vault:indexedFolders` and `vault:setIndexing`; the same two
+    on `VaultHost`; `ops/indexing.ts`.
+  - **Checked:** typecheck, lint, format; 30 of 30 test files pass (`indexing.test.ts` is
+    new: nothing runs until asked; a missing folder and a file are refused; only the chosen
+    folder is counted, hidden folders skipped; the drive is byte-for-byte unchanged after a
+    pass; a nested folder is refused; pause keeps the last result and isn't crawled; the
+    list survives a restart; indexing the drive takes over the folders inside; stop twice is
+    harmless). `npm run smoke:desktop` passes with zero console errors and now switches
+    Indexing on and off from a folder's right-click menu in the real window.
+  - **Not checked:** a pass over a real drive with 100k+ files (time, and how the app feels
+    meanwhile); the drive's right-click menu and the header chip in the real window (the
+    self-check drives the folder menu only); Mac.
+  - **Not built (rest of slice 4):** the SQLite catalog (`better-sqlite3`, a native module
+    that has to be rebuilt for Electron and checked in both installers) with a row and a
+    fingerprint per file; watching indexed folders for changes (a pass runs only when
+    Indexing is switched on or the app opens); a badge on indexed folders in the grid and
+    tree; a list of everything indexed in one place; the work limiter (pause on battery or
+    during playback); the web app.
+- 2026-12-17 — **Phase 3A slice 4, second part built: the catalog** (same branch; not
+  committed).
+  - **Built:** `catalog.db` in the app's data folder: a row per file in every indexed
+    folder (path, name, kind, size, modified time, fingerprint) with a full-text index on
+    names. Each indexing pass writes the files it finds; a pass that reaches the end drops
+    the rows of files that are gone; Stop Indexing drops the folder's rows; Pause keeps
+    them. A renamed file is recognised as the same file by its fingerprint.
+  - **Changed from the plan:** `node:sqlite` (built into Node and Electron) instead of
+    `better-sqlite3`. Checked working with FTS5 in Node 24.19 and Electron 41.10, so there
+    is no new dependency and no native module to rebuild for the Windows and Mac
+    installers. ARCHITECTURE.md is updated, with a VERIFY for Electron upgrades.
+  - **Contracts:** `catalogEntrySchema` (`schemas/indexing.ts`); the `Catalog` interface in
+    `main/catalog.ts`; layout in DATA_MODEL.md.
+  - **Checked:** typecheck, lint, format; 31 of 31 test files pass. `catalog.test.ts` is
+    new (counts by folder, with `Project` and `Projector` kept apart; name search by whole
+    words and word starts; odd search text can't break the query; rename found by
+    fingerprint and the old name gone; stop forgets one folder only; kept across a restart;
+    a damaged file is replaced) and found a fault that is fixed: a pass number could be used
+    twice after a restart, which would have left rows for deleted files. `indexing.test.ts`
+    now also checks the catalog after real passes (only the chosen folder's files, hidden
+    folders out, a rename on disk, stop clears it). `npm run smoke:desktop` passes with zero
+    console errors and the app made `catalog.db`.
+  - **Not checked:** speed and size on a real drive with 100k+ files (writes are on the
+    main process, one folder at a time); the packaged installers (only the built files were
+    run); Mac.
+  - **Not built:** anything in the page that reads the catalog (search across all indexed
+    folders is the natural first use); watching indexed folders for changes; `media`,
+    `user_meta` and `collections` tables; moving `scripts.json` into the catalog; a stronger
+    fingerprint than size and time.
+  - **Next:** slice 5 (Twelve Labs from the main process with the
+    built-in key). Slice 5 needs from Sean: the key added as the GitHub secret
+    `TWELVE_LABS_API_KEY`, the account opted out of training, and a spend limit set on the
+    Twelve Labs account.
+- **17 Dec 2026, slice 5 (Twelve Labs, sending).** Sean added the key as the GitHub secret
+  `TWELVE_LABS_API_KEY` (confirmed by name in the repo's secret list) and asked for the
+  slice. Not committed.
+  - **Built:** `apps/desktop/src/main/content/` (`key.ts`, `twelvelabs.ts`, `audit.ts`,
+    `copy-args.ts`, `ffmpeg.ts`, `store.ts`, `service.ts`); the key written into the
+    main-process build by `scripts/lib.mjs`, with a check that stops the build if the key is
+    in the preload, the page or a source map; the release workflow hands the secret to the
+    two build steps only; Indexing ▸ Send Clips for Content Search… with the estimate
+    dialog (`ContentSendDialog.tsx`), Pause Sending, Resume Sending, Try Failed Clips
+    Again, and a status line; Stop Indexing asks first when clips were sent, then removes
+    them from Twelve Labs; removal when a clip's file is gone; `ai-audit.jsonl`;
+    `content.db`. `catalog.ts` gained `under` and `has`.
+  - **Contracts:** `schemas/content.ts` (Twelve Labs answers, audit line, status, estimate,
+    stored rows); four channels in `schemas/ipc.ts`. Layout in DATA_MODEL.md; behaviour in
+    INTEGRATIONS.md section 4, "As built".
+  - **Checked:** typecheck, lint, format; 33 of 33 test files pass. New
+    `apps/desktop/tests/content.test.ts` (pretend Twelve Labs, no network): off without the
+    key; nothing called by indexing or by an estimate; send → ready; the name Twelve Labs
+    gets is never the file's; the copy is removed after upload; a renamed file is not sent
+    again; a clip is removed only when no copy of its file is left; a refusal
+    (`video_resolution_too_low`) and a retry; a 429 and no internet recover and aren't held
+    against the clip; pause; Stop Indexing asks and removes; the audit log has every call
+    and never the key, a file name or an address. New `packages/core/tests/content.test.ts`.
+    `npm run smoke:desktop` passes with zero console errors and now drives the menu item,
+    the estimate (a real six-second clip, read and copied by the bundled ffmpeg) and Send
+    against a pretend Twelve Labs, then Stop. A build with a made-up key had it in
+    `dist/main/index.cjs` only (0 in the preload, the page and the source maps).
+  - **Not checked:** any call to the real Twelve Labs (this computer has no key, by
+    design); the release workflow with the secret; packaged installers; Mac; a folder with
+    thousands of clips; HDR footage through the copy.
+  - **Not built:** search (slice 6); uploads over 200 MB (clips over about 49 minutes are
+    left out); audio-only files, stills and image sequences; the work limiter; sending new
+    clips by themselves (the person presses Send again); a list of failed clips with
+    their reasons in the page (the reasons are stored).
+  - **Open:** Sean to confirm the Twelve Labs account is opted out of training and has a
+    spend limit; the VERIFY list in INTEGRATIONS.md section 4; a first real run of 20 clips
+    by hand, recording upload size per hour and cost here.
+  - **Next:** slice 6 ("Inside clips" search with moments).

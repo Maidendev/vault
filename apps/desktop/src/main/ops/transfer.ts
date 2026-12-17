@@ -68,6 +68,8 @@ export interface TransferOps {
     refs: EntryRef[],
     dest: EntryRef,
     mode: TransferMode,
+    /** `newFolder`: make a folder of this name inside `dest` (once the person agrees) and put the items in it. */
+    opts?: { newFolder?: string },
   ): Promise<{ status: "done" | "cancelled"; count: number }>;
   trashItems(refs: EntryRef[]): Promise<{ status: "trashed" | "cancelled"; count: number }>;
   control(id: string, action: "pause" | "resume" | "cancel"): void;
@@ -250,15 +252,27 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
       }
     },
 
-    async transfer(refs, destRef, mode) {
+    async transfer(refs, givenRef, mode, opts) {
       const job = begin();
       let report: Reporter | null = null;
       let finished = false;
       try {
-        const { volume: destVolume, abs: destAbs } = await ctx.resolve(destRef);
+        // With `newFolder` the items go into a folder that doesn't exist yet: it is made
+        // inside the given one only after the person agrees. `placeAbs` is the folder that
+        // is there now, used wherever the disk has to be asked something.
+        const newFolder = opts?.newFolder;
+        const { volume: destVolume, abs: placeAbs } = await ctx.resolve(givenRef);
         if (destVolume.readOnly) throw new SourceError("denied", "That drive is read-only");
-        if (!(await fs.lstat(destAbs).catch(() => null))?.isDirectory()) {
+        if (!(await fs.lstat(placeAbs).catch(() => null))?.isDirectory()) {
           throw new SourceError("invalid", "Items can only be put into a folder");
+        }
+        const destAbs = newFolder === undefined ? placeAbs : path.join(placeAbs, newFolder);
+        const destRef =
+          newFolder === undefined
+            ? givenRef
+            : ctx.refFor(givenRef.volumeId, joinRelPath(givenRef.path, newFolder));
+        if (newFolder !== undefined && (await exists(destAbs))) {
+          throw new SourceError("invalid", `“${newFolder}” already exists there`);
         }
 
         const seen = new Set<string>();
@@ -298,7 +312,7 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
 
         const verb = mode === "move" ? "Move" : "Copy";
         const fromLabel = label(first.volume, parentRelPath(first.ref.path));
-        const toLabel = label(destVolume, destRef.path);
+        const toLabel = newFolder ?? label(destVolume, destRef.path);
         report = startReport(job.id, mode, fromLabel, toLabel);
         job.report = report;
 
@@ -316,7 +330,7 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
         const renamed = new Set<CopyItem>();
         if (mode === "move") {
           for (const item of plan.items) {
-            if (await sameDrive(path.dirname(item.src), destAbs)) renamed.add(item);
+            if (await sameDrive(path.dirname(item.src), placeAbs)) renamed.add(item);
           }
         }
         const copying = plan.items.filter((item) => !renamed.has(item));
@@ -327,7 +341,7 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
 
         // Enough room, before anything is written.
         if (copyBytes > 0) {
-          const space = await fs.statfs(destAbs).catch(() => null);
+          const space = await fs.statfs(placeAbs).catch(() => null);
           const free = space ? Number(space.bavail) * Number(space.bsize) : null;
           if (free !== null && copyBytes > free) {
             throw new SourceError(
@@ -357,6 +371,9 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
             ? `Undo can't bring a move between drives back by itself; the originals are in the ${trashName}.`
             : "You can undo this from File ▸ Undo Last File Change.";
         const detail = [
+          newFolder === undefined
+            ? ""
+            : `A new folder “${newFolder}” will be made in “${label(destVolume, givenRef.path)}”.`,
           shown.join("\n"),
           `${plural(plan.fileCount, "file", "files")}, ${formatBytes(plan.bytes)}.`,
           plan.skipped > 0
@@ -371,7 +388,7 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
         const approved =
           !job.abort.signal.aborted &&
           (await ctx.confirm({
-            message: `${verb} ${plural(plan.items.length, "item", "items")} ${mode === "move" ? "to" : "into"} “${toLabel}”?`,
+            message: `${verb} ${plural(plan.items.length, "item", "items")} ${mode === "move" ? "to" : "into"} ${newFolder === undefined ? "" : "a new folder "}“${toLabel}”?`,
             detail,
             accept: verb,
           }));
@@ -379,6 +396,27 @@ export function createTransferOps(ctx: TransferContext): TransferOps {
           finished = true;
           report.finish("cancelled", "");
           return { status: "cancelled" as const, count: 0 };
+        }
+
+        // The new folder: its own journal entry, written before it is made, so Undo can
+        // take it away again (only while it is empty) after the items have gone back.
+        if (newFolder !== undefined) {
+          const folderId = randomUUID();
+          const made = (status: JournalEntry["status"], fingerprint: string | null) =>
+            ctx.entry(folderId, "create", status, [{ from: null, to: destRef, fingerprint }]);
+          await ctx.journal.append(made("planned", null));
+          try {
+            await fs.mkdir(destAbs);
+          } catch (e) {
+            await ctx.journal.append(made("failed", null)).catch(() => {});
+            throw new SourceError(
+              "internal",
+              (e as NodeJS.ErrnoException).code === "EEXIST"
+                ? `“${newFolder}” appeared there meanwhile. Nothing was changed.`
+                : `The folder “${newFolder}” couldn't be made.`,
+            );
+          }
+          await ctx.journal.append(made("done", "dir"));
         }
 
         const toRef = (name: string) =>

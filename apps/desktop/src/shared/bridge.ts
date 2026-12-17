@@ -1,4 +1,6 @@
 import type {
+  ChosenFolder,
+  CollectResponse,
   EntryRef,
   Favorite,
   IpcResult,
@@ -15,6 +17,17 @@ import type {
   RenamePlan,
   RenamePlanRow,
   RenameRule,
+  SceneFolderPlan,
+  SceneFoldersPreview,
+  SceneFoldersResult,
+  SceneSortPreview,
+  SceneSortResult,
+  IndexedFolderStatus,
+  ContentControl,
+  ContentEstimate,
+  ContentStatus,
+  IndexingAction,
+  ScriptAttachment,
   SearchQuery,
   SequenceInfo,
   TransferControl,
@@ -82,6 +95,46 @@ export interface VaultBridge {
   trashItems(
     refs: EntryRef[],
   ): Promise<IpcResult<{ status: "trashed" | "cancelled"; count: number }>>;
+  /** Collect: copy or move items into a new folder inside `parent`, after the person confirms. */
+  collect(
+    refs: EntryRef[],
+    parent: EntryRef,
+    name: string,
+    mode: TransferMode,
+  ): Promise<IpcResult<CollectResponse>>;
+  /** The system's folder picker. Null when the person cancelled. */
+  chooseFolder(): Promise<IpcResult<ChosenFolder | null>>;
+  /** The scripts attached to folders. */
+  /** The folders and drives Indexing is on for. */
+  indexedFolders(): Promise<IpcResult<IndexedFolderStatus[]>>;
+  /** Switch Indexing on, pause it or stop it for a folder. Returns the list afterwards. */
+  setIndexing(folder: EntryRef, action: IndexingAction): Promise<IpcResult<IndexedFolderStatus[]>>;
+  /** Content search: whether this copy has it, and how sending is going. */
+  contentStatus(): Promise<IpcResult<ContentStatus>>;
+  /** What sending a folder's clips would mean. Sends nothing. */
+  contentEstimate(folder: EntryRef): Promise<IpcResult<ContentEstimate>>;
+  /** Send the folder's clips, after the person has read the estimate. */
+  contentSend(folder: EntryRef): Promise<IpcResult<{ queued: number }>>;
+  contentControl(action: ContentControl): Promise<IpcResult<ContentStatus>>;
+  scriptAttachments(): Promise<IpcResult<ScriptAttachment[]>>;
+  detachScript(folder: EntryRef): Promise<IpcResult<true>>;
+  /** One folder per scene: what would be made. Changes nothing. */
+  planSceneFolders(
+    script: EntryRef,
+    parent: EntryRef,
+    template: string,
+  ): Promise<IpcResult<SceneFoldersPreview>>;
+  applySceneFolders(
+    script: EntryRef,
+    template: string,
+    plan: SceneFolderPlan,
+  ): Promise<IpcResult<SceneFoldersResult>>;
+  /** Which scene folder each item belongs in. Changes nothing. */
+  planSceneSort(parent: EntryRef, refs: EntryRef[] | null): Promise<IpcResult<SceneSortPreview>>;
+  applySceneSort(
+    parent: EntryRef,
+    moves: { item: EntryRef; folder: string }[],
+  ): Promise<IpcResult<SceneSortResult>>;
   /** Pause, resume or cancel the running copy, move or delete. */
   controlTransfer(control: TransferControl): void;
   /** How the running copy, move or delete is going. Returns the unsubscribe. */

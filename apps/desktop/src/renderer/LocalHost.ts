@@ -1,14 +1,31 @@
 import {
   SourceError,
+  type ChosenFolder,
   type EntryRef,
   type IpcResult,
   type MenuState,
   type OpenWithApp,
+  type SceneFolderPlan,
+  type SceneFoldersPreview,
+  type SceneFoldersResult,
+  type SceneSortPreview,
+  type SceneSortResult,
+  type IndexedFolderStatus,
+  type ContentControl,
+  type ContentEstimate,
+  type ContentStatus,
+  type IndexingAction,
+  type ScriptAttachment,
   type TransferControl,
   type TransferMode,
 } from "@maiden-vault/core";
 import type { VaultHost } from "@maiden-vault/ui";
 import type { VaultBridge } from "../shared/bridge";
+
+function unwrap<T>(result: IpcResult<T>): T {
+  if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+  return result.value;
+}
 
 function check(result: IpcResult<true>): void {
   if (!result.ok) throw new SourceError(result.error.code, result.error.message);
@@ -77,6 +94,82 @@ export class LocalHost implements VaultHost {
   async deleteItems(refs: EntryRef[]): Promise<void> {
     const result = await this.bridge.trashItems(refs);
     if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+  }
+
+  async collect(
+    refs: EntryRef[],
+    parent: EntryRef,
+    name: string,
+    mode: TransferMode,
+  ): Promise<EntryRef | null> {
+    const result = await this.bridge.collect(refs, parent, name, mode);
+    if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+    return result.value.folder;
+  }
+
+  async indexedFolders(): Promise<IndexedFolderStatus[]> {
+    return unwrap(await this.bridge.indexedFolders());
+  }
+
+  async setIndexing(folder: EntryRef, action: IndexingAction): Promise<IndexedFolderStatus[]> {
+    return unwrap(await this.bridge.setIndexing(folder, action));
+  }
+
+  async contentStatus(): Promise<ContentStatus> {
+    return unwrap(await this.bridge.contentStatus());
+  }
+
+  async contentEstimate(folder: EntryRef): Promise<ContentEstimate> {
+    return unwrap(await this.bridge.contentEstimate(folder));
+  }
+
+  async contentSend(folder: EntryRef): Promise<{ queued: number }> {
+    return unwrap(await this.bridge.contentSend(folder));
+  }
+
+  async contentControl(action: ContentControl): Promise<ContentStatus> {
+    return unwrap(await this.bridge.contentControl(action));
+  }
+
+  async scriptAttachments(): Promise<ScriptAttachment[]> {
+    return unwrap(await this.bridge.scriptAttachments());
+  }
+
+  async detachScript(folder: EntryRef): Promise<void> {
+    check(await this.bridge.detachScript(folder));
+  }
+
+  async planSceneFolders(
+    script: EntryRef,
+    parent: EntryRef,
+    template: string,
+  ): Promise<SceneFoldersPreview> {
+    return unwrap(await this.bridge.planSceneFolders(script, parent, template));
+  }
+
+  async applySceneFolders(
+    script: EntryRef,
+    template: string,
+    plan: SceneFolderPlan,
+  ): Promise<SceneFoldersResult> {
+    return unwrap(await this.bridge.applySceneFolders(script, template, plan));
+  }
+
+  async planSceneSort(parent: EntryRef, refs: EntryRef[] | null): Promise<SceneSortPreview> {
+    return unwrap(await this.bridge.planSceneSort(parent, refs));
+  }
+
+  async applySceneSort(
+    parent: EntryRef,
+    moves: { item: EntryRef; folder: string }[],
+  ): Promise<SceneSortResult> {
+    return unwrap(await this.bridge.applySceneSort(parent, moves));
+  }
+
+  async chooseFolder(): Promise<ChosenFolder | null> {
+    const result = await this.bridge.chooseFolder();
+    if (!result.ok) throw new SourceError(result.error.code, result.error.message);
+    return result.value;
   }
 
   controlTransfer(id: string, action: TransferControl["action"]): void {

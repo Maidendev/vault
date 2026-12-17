@@ -6,10 +6,12 @@ interface VolumeRowProps {
   volume: Volume;
   selected: boolean;
   onOpen: () => void;
+  /** Right-click on the drive. */
+  onMenu?: (x: number, y: number) => void;
 }
 
 /** One drive in the sidebar: icon, name, free space, and a usage bar when the size is known. */
-export function VolumeRow({ volume, selected, onOpen }: VolumeRowProps) {
+export function VolumeRow({ volume, selected, onOpen, onMenu }: VolumeRowProps) {
   const used = usedPercent(volume.totalBytes, volume.freeBytes);
   const free = volume.freeBytes === null ? null : `${formatBytes(volume.freeBytes)} free`;
   const detail = [
@@ -25,6 +27,14 @@ export function VolumeRow({ volume, selected, onOpen }: VolumeRowProps) {
     <button
       type="button"
       onClick={onOpen}
+      onContextMenu={
+        onMenu
+          ? (event) => {
+              event.preventDefault();
+              onMenu(event.clientX, event.clientY);
+            }
+          : undefined
+      }
       title={detail}
       data-volume-id={volume.id}
       data-volume-kind={volume.kind}
