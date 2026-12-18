@@ -797,3 +797,9 @@ Update this list at the end of every session.
     spend limit; the VERIFY list in INTEGRATIONS.md section 4; a first real run of 20 clips
     by hand, recording upload size per hour and cost here.
   - **Next:** slice 6 ("Inside clips" search with moments).
+- 2026-12-17 — **Release 0.1.6** (same branch). Ships the 2026-12-16 work: collect, scene
+  folders, indexed folders, the catalog, and sending clips to Twelve Labs (content search
+  built into the installers by the `TWELVE_LABS_API_KEY` secret). Version bumped to 0.1.6 in
+  `apps/desktop/package.json`; tagged `v0.1.6` so the workflow publishes the release and the
+  update files that Check for Updates reads. The earlier manual run only built artifacts.
+  - **Not checked:** an installed 0.1.5 offering 0.1.6 through Check for Updates (VERIFY).
